@@ -149,31 +149,48 @@ def list_monthly_fees(
         raise HTTPException(status_code=404, detail="Sócio não encontrado")
 
     settings_obj = get_settings()
+    year_start = datetime.date(year, 1, 1)
+    year_end = datetime.date(year, 12, 31)
+
+    all_fees = db.query(MemberMonthlyFee).filter(
+        MemberMonthlyFee.member_id == member_id,
+        MemberMonthlyFee.reference_month >= year_start,
+        MemberMonthlyFee.reference_month <= year_end,
+    ).all()
+
+    tx_ids = [f.transaction_id for f in all_fees if f.transaction_id]
+    existing_tx_ids = set()
+    if tx_ids:
+        existing_tx_ids = {
+            row[0] for row in db.query(FinancialTransaction.id).filter(
+                FinancialTransaction.id.in_(tx_ids)
+            ).all()
+        }
+
+    fees_by_month = {}
+    orphans_deleted = False
+    for fee in all_fees:
+        has_valid_tx = bool(fee.transaction_id and fee.transaction_id in existing_tx_ids)
+        if not fee.is_paid or not has_valid_tx:
+            if fee.receipt_url:
+                try:
+                    _delete_receipt_from_b2(fee.receipt_url, settings_obj)
+                except Exception:
+                    pass
+            db.delete(fee)
+            orphans_deleted = True
+        else:
+            fees_by_month[fee.reference_month.month] = fee
+
+    if orphans_deleted:
+        db.commit()
+
     months = []
     labels = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho",
               "Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"]
     for m in range(1, 13):
         ref = datetime.date(year, m, 1)
-        fee = db.query(MemberMonthlyFee).filter(
-            MemberMonthlyFee.member_id == member_id,
-            MemberMonthlyFee.reference_month == ref,
-        ).first()
-
-        # Se houver registro residual órfão (não pago ou sem lançamento financeiro existente), limpa da base
-        if fee:
-            tx = db.query(FinancialTransaction).filter(
-                FinancialTransaction.id == fee.transaction_id
-            ).first() if fee.transaction_id else None
-
-            if not fee.is_paid or not tx:
-                if fee.receipt_url:
-                    try:
-                        _delete_receipt_from_b2(fee.receipt_url, settings_obj)
-                    except Exception:
-                        pass
-                db.delete(fee)
-                db.commit()
-                fee = None
+        fee = fees_by_month.get(m)
 
         months.append({
             "month_num": m,
@@ -402,21 +419,31 @@ def list_aci_contributions(
         MemberAciContribution.fiscal_year == year,
     ).order_by(MemberAciContribution.payment_date).all()
 
+    tx_ids = [c.transaction_id for c in contributions if c.transaction_id]
+    existing_tx_ids = set()
+    if tx_ids:
+        existing_tx_ids = {
+            row[0] for row in db.query(FinancialTransaction.id).filter(
+                FinancialTransaction.id.in_(tx_ids)
+            ).all()
+        }
+
     valid_contributions = []
+    orphans_deleted = False
     for c in contributions:
-        tx = db.query(FinancialTransaction).filter(
-            FinancialTransaction.id == c.transaction_id
-        ).first() if c.transaction_id else None
-        if c.transaction_id and not tx:
+        if c.transaction_id and c.transaction_id not in existing_tx_ids:
             if c.receipt_url:
                 try:
                     _delete_receipt_from_b2(c.receipt_url, settings_obj)
                 except Exception:
                     pass
             db.delete(c)
-            db.commit()
+            orphans_deleted = True
         else:
             valid_contributions.append(c)
+
+    if orphans_deleted:
+        db.commit()
 
     total_paid = sum(float(c.amount) for c in valid_contributions)
     remaining = max(0, aci_year_value - total_paid)

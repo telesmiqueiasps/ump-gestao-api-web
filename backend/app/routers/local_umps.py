@@ -608,6 +608,7 @@ async def upload_logo(
 
 @router.get("/me/logo-url")
 def get_logo_url_local(
+    include_base64: bool = False,
     current_user: User = Depends(require_local_ump),
     db: Session = Depends(get_db),
 ):
@@ -617,7 +618,10 @@ def get_logo_url_local(
     if not local or not local.logo_url:
         raise HTTPException(status_code=404, detail="Logo não encontrada")
 
-    return {"url": local.logo_url, "base64": get_file_base64(local.logo_url)}
+    res = {"url": local.logo_url}
+    if include_base64:
+        res["base64"] = get_file_base64(local.logo_url)
+    return res
 
 
 @router.post("/me/pix-qr")

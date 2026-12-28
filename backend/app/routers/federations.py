@@ -133,6 +133,7 @@ async def upload_logo(
 
 @router.get("/me/logo-url")
 def get_logo_url(
+    include_base64: bool = False,
     current_user: User = Depends(require_federation),
     db: Session = Depends(get_db),
 ):
@@ -142,7 +143,10 @@ def get_logo_url(
     if not federation or not federation.logo_url:
         raise HTTPException(status_code=404, detail="Logo não encontrada")
 
-    return {"url": federation.logo_url, "base64": get_file_base64(federation.logo_url)}
+    res = {"url": federation.logo_url}
+    if include_base64:
+        res["base64"] = get_file_base64(federation.logo_url)
+    return res
 
 
 # Federação lista suas UMPs Locais

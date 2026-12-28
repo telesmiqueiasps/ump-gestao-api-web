@@ -1329,10 +1329,9 @@
             <span>Encerrando Período</span>
           </h3>
           <p style="font-size:.875rem; color:var(--slate-500); line-height:1.45; margin:0;">
-            Baixando comprovantes e gerando relatórios PDF assinados digitalmente.<br>
+            Gerando o relatório financeiro assinado digitalmente com links diretos para os comprovantes.<br>
             <span
-              style="color:var(--brand-orange, #e8630a); font-weight:600; font-size:.8rem; margin-top:.5rem; display:block;">Este
-              processo pode levar até 2 minutos. Por favor, não feche a página.</span>
+              style="color:var(--brand-orange, #e8630a); font-weight:600; font-size:.8rem; margin-top:.5rem; display:block;">Aguarde alguns instantes sem fechar a página.</span>
           </p>
         </div>
       </div>
@@ -2680,7 +2679,7 @@
       let orgLogoB64 = null
       if (orgData.logo_url) {
         try {
-          const logoUrlEndpoint = isFederation() ? '/api/federations/me/logo-url' : '/api/local-umps/me/logo-url'
+          const logoUrlEndpoint = isFederation() ? '/api/federations/me/logo-url?include_base64=true' : '/api/local-umps/me/logo-url?include_base64=true'
           const logoData = await api.get(logoUrlEndpoint)
           const logoUrl = logoData.url || logoData.base64 || null
           if (logoData.base64 && logoData.base64.startsWith('data:')) {

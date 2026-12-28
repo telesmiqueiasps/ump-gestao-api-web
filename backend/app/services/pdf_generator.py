@@ -1897,7 +1897,7 @@ def generate_financial_report(
             DAT_W = 20*mm
             TYP_W = 32*mm
             VAL_W = 28*mm
-            CMP_W = 24*mm
+            CMP_W = 26*mm
             DSC_W = W - NUM_W - DAT_W - TYP_W - VAL_W - CMP_W
 
             tx_rows = [[
@@ -1908,20 +1908,30 @@ def generate_financial_report(
                 Paragraph('Valor',       _ps(8, WHITE, bold=True, align=TA_RIGHT)),
                 Paragraph('Comprov.',    _ps(8, WHITE, bold=True, align=TA_CENTER)),
             ]]
+            from xml.sax.saxutils import escape as _xml_escape
             for t in txs:
                 nature = 'in' if t['transaction_type'] in INCOME else 'out'
                 vc     = GREEN if nature == 'in' else RED_C
                 sign   = '+ ' if nature == 'in' else '– '
                 num    = global_num.get(str(t.get('id','')), '—')
-                has_r  = bool(t.get('receipt_url'))
+                rec_url = (t.get('receipt_url') or '').strip()
+                if rec_url and rec_url.startswith(('http://', 'https://')):
+                    safe_href = _xml_escape(rec_url, {'"': '&quot;'})
+                    comp_cell = Paragraph(
+                        f'<a href="{safe_href}" color="#1d4ed8"><u>Ver Comprov.</u></a>',
+                        _ps(7, colors.HexColor('#1d4ed8'), bold=True, align=TA_CENTER),
+                    )
+                elif rec_url:
+                    comp_cell = Paragraph('✓', _ps(7.5, GREEN, align=TA_CENTER))
+                else:
+                    comp_cell = Paragraph('—', _ps(7.5, GRAY_TXT, align=TA_CENTER))
                 tx_rows.append([
                     Paragraph(str(num), _ps(7.5, BLACK, align=TA_CENTER)),
                     Paragraph(_fd(t.get('transaction_date','')), _ps(7.5, BLACK, align=TA_CENTER)),
                     Paragraph(TYPE_LABELS.get(t['transaction_type'],''), _ps(7.5, BLACK)),
-                    Paragraph((t.get('description') or '')[:55], _ps(7.5, BLACK)),
+                    Paragraph(_xml_escape((t.get('description') or '')[:55]), _ps(7.5, BLACK)),
                     Paragraph(sign + _fc(t['amount']), _ps(7.5, vc, bold=True, align=TA_RIGHT)),
-                    Paragraph('✓' if has_r else '—',
-                               _ps(7.5, GREEN if has_r else GRAY_TXT, align=TA_CENTER)),
+                    comp_cell,
                 ])
 
             tx_t = Table(tx_rows, colWidths=[NUM_W, DAT_W, TYP_W, DSC_W, VAL_W, CMP_W])
@@ -4370,4 +4380,4 @@ def generate_convocation_pdf(
 
     doc.build(story, onFirstPage=_convocation_footer, onLaterPages=_convocation_footer)
     return buf.getvalue()
-
+

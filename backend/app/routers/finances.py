@@ -651,7 +651,7 @@ def _generate_and_upload_closure_reports(
     from app.models.local_ump import LocalUmp
     from app.models.federation import Federation
     from app.services.storage import upload_file, _get_client
-    from app.services.pdf_generator import generate_financial_report, generate_receipts_report
+    from app.services.pdf_generator import generate_financial_report
     from app.core.config import get_settings
     import re
     import io as _io
@@ -831,7 +831,7 @@ def _generate_and_upload_closure_reports(
         "app_role": closer_role,
     }
 
-    # ── Gera relatório financeiro ──
+    # ── Gera relatório financeiro leve (com links clicáveis diretos para os comprovantes) ──
     fin_pdf_bytes = generate_financial_report(
         org_data=org_data,
         period_data=period_dict,
@@ -843,36 +843,21 @@ def _generate_and_upload_closure_reports(
         signature_data=signature_data,
     )
 
-    # ── Gera relatório de comprovantes ──
-    rec_pdf_bytes = generate_receipts_report(
-        org_data=org_data,
-        period_data=period_dict,
-        months_data=months_data,
-        b2_client=b2_client,
-        bucket_name=bucket_name,
-        theme_color=theme_color,
-        board_data=board_data,
-        logo_bytes=logo_bytes,
-    )
-
-    # ── Faz upload dos PDFs no B2 ──
+    # ── Faz upload do PDF financeiro no R2 (sem gerar PDF pesado de comprovantes) ──
     org_id = str(current_user.organization_id)
     year = period.fiscal_year
 
     if is_congress:
         fin_key = f"reports/{org_id}/{year}/relatorio_financeiro_congresso_{year}.pdf"
-        rec_key = f"reports/{org_id}/{year}/relatorio_comprovantes_congresso_{year}.pdf"
     else:
         fin_key = f"reports/{org_id}/{year}/relatorio_financeiro_{year}.pdf"
-        rec_key = f"reports/{org_id}/{year}/relatorio_comprovantes_{year}.pdf"
 
     fin_url = upload_file(fin_pdf_bytes, fin_key, 'application/pdf')
-    rec_url = upload_file(rec_pdf_bytes, rec_key, 'application/pdf')
 
     return {
         "running": running,
         "fin_url": fin_url,
-        "rec_url": rec_url,
+        "rec_url": None,
         "validation_code": validation_code,
         "data_hash": data_hash,
     }

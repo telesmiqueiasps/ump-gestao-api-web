@@ -85,6 +85,37 @@ try:
                 updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
             );
         """))
+
+        # Índices de performance nas consultas mais frequentes
+        perf_indexes = [
+            "CREATE INDEX IF NOT EXISTS ix_fin_tx_period_date ON financial_transactions (period_id, transaction_date);",
+            "CREATE INDEX IF NOT EXISTS ix_fin_tx_org_type ON financial_transactions (organization_id, transaction_type);",
+            "CREATE INDEX IF NOT EXISTS ix_fin_periods_org_year ON financial_periods (organization_id, fiscal_year);",
+            "CREATE INDEX IF NOT EXISTS ix_members_local_active ON members (local_ump_id, is_active);",
+            "CREATE INDEX IF NOT EXISTS ix_members_local_type ON members (local_ump_id, member_type);",
+            "CREATE INDEX IF NOT EXISTS ix_board_org_year_active ON board_members (organization_id, fiscal_year, is_active);",
+            "CREATE INDEX IF NOT EXISTS ix_monthly_fees_member_month ON member_monthly_fees (member_id, reference_month);",
+            "CREATE INDEX IF NOT EXISTS ix_monthly_fees_tx_id ON member_monthly_fees (transaction_id);",
+            "CREATE INDEX IF NOT EXISTS ix_aci_contrib_member_year ON member_aci_contributions (member_id, fiscal_year);",
+            "CREATE INDEX IF NOT EXISTS ix_aci_contrib_local_year ON member_aci_contributions (local_ump_id, fiscal_year);",
+            "CREATE INDEX IF NOT EXISTS ix_aci_contrib_tx_id ON member_aci_contributions (transaction_id);",
+            "CREATE INDEX IF NOT EXISTS ix_activities_org_year ON activities (organization_id, fiscal_year);",
+            "CREATE INDEX IF NOT EXISTS ix_activity_photos_act_id ON activity_photos (activity_id);",
+            "CREATE INDEX IF NOT EXISTS ix_meetings_org_started ON meetings (organization_id, started_at DESC);",
+            "CREATE INDEX IF NOT EXISTS ix_meeting_attendees_meeting_id ON meeting_attendees (meeting_id);",
+            "CREATE INDEX IF NOT EXISTS ix_calendar_fed_date ON calendar_events (federation_id, start_date);",
+            "CREATE INDEX IF NOT EXISTS ix_calendar_local_date ON calendar_events (local_ump_id, start_date);",
+            "CREATE INDEX IF NOT EXISTS ix_election_voters_session ON election_voters (election_session_id);",
+            "CREATE INDEX IF NOT EXISTS ix_election_votes_session ON election_votes (election_session_id);",
+            "CREATE INDEX IF NOT EXISTS ix_users_org_id ON users (organization_id);",
+            "CREATE INDEX IF NOT EXISTS ix_user_roles_user_id ON user_roles (user_id);",
+            "CREATE INDEX IF NOT EXISTS ix_ump_stat_resp_collector ON ump_statistic_responses (collector_id, has_responded);",
+        ]
+        for idx_sql in perf_indexes:
+            try:
+                conn.execute(text(idx_sql))
+            except Exception:
+                pass
 except Exception as e:
     import logging
     logging.getLogger("uvicorn").error(f"Error creating database tables or migrating columns: {e}")
