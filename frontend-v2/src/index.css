@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+:root {
+  --navy-900: #101C4E;
+  --navy-700: #1B2A68;
+  --blue-600: #1E3A9F;
+  --gold-500: #E8A33D;
+  --gold-300: #F5C679;
+  --gold-800: #8A5200;
+  --ink: #111936;
+  --muted: #525D7A;
+  --on-navy-muted: #C9D2F2;
+  --bg: #F5F6FA;
+  --surface: #FFFFFF;
+  --line: #E1E4EF;
+  --field-line: #7D88A8;
+  --positive: #0B6E4C;
+  --negative: #A81C43;
+
+  --font-title: 'Source Serif 4', Georgia, serif;
+  --font-body: 'Source Sans 3', system-ui, -apple-system, sans-serif;
+
+  --radius-control: 10px;
+  --radius-card: 16px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1 {
+    font-family: var(--font-title);
+    color: var(--ink);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--gold-500);
+    outline-offset: 2px;
+  }
+}
+
+.font-title {
+  font-family: var(--font-title);
+}
+
+.scroll-touch {
+  -webkit-overflow-scrolling: touch;
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}

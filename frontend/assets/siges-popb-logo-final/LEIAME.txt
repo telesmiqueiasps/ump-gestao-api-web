@@ -1,0 +1,9 @@
+SIGES POPB - logo e ícones
+
+1. Copie favicon.ico, manifest.webmanifest e a pasta icons/ para a raiz publicada no Netlify.
+2. Cole o conteúdo de head.html dentro do <head> de todas as páginas.
+3. Se já houver um manifest, junte os campos em um só. Confira o start_url.
+4. Se houver service worker, mude a versão do cache. No celular, pode ser preciso reinstalar o app.
+
+logo/: símbolo (transparente e com fundo) e versões horizontais, em SVG e PNG.
+O favicon não tem as linhas divisórias, para ficar nítido em 16 e 32 px.
