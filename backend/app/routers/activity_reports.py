@@ -50,13 +50,18 @@ VALID_CUNHOS = [
 def _activity_out(a: Activity) -> dict:
     photos_out = []
     for p in a.photos:
-        try:
-            signed_url = get_presigned_url(p.photo_key, expires_in=3600)
-        except Exception:
-            signed_url = p.photo_url
+        # Usa diretamente a URL pública da CDN (Cloudflare R2) para permitir cache no navegador
+        # e evitar assinatura presigned repetitiva a cada listagem
+        if p.photo_url and p.photo_url.startswith(('http://', 'https://')):
+            url = p.photo_url
+        else:
+            try:
+                url = get_presigned_url(p.photo_key, expires_in=3600)
+            except Exception:
+                url = p.photo_url
         photos_out.append({
             "id":            str(p.id),
-            "photo_url":     signed_url,
+            "photo_url":     url,
             "photo_key":     p.photo_key,
             "display_order": p.display_order,
         })
@@ -210,6 +215,16 @@ def _get_logos(org_data, b2_client=None):
 def _build_activities_data(activities, with_photos=True):
     result = []
     for act in activities:
+        photo_urls = []
+        if with_photos:
+            for p in act.photos:
+                if p.photo_url and p.photo_url.startswith(('http://', 'https://')):
+                    photo_urls.append(p.photo_url)
+                elif p.photo_key:
+                    try:
+                        photo_urls.append(get_presigned_url(p.photo_key, expires_in=3600))
+                    except Exception:
+                        pass
         result.append({
             "id":          str(act.id),
             "title":       act.title,
@@ -217,6 +232,7 @@ def _build_activities_data(activities, with_photos=True):
             "start_date":  act.start_date.strftime('%Y-%m-%d'),
             "end_date":    act.end_date.strftime('%Y-%m-%d') if act.end_date else None,
             "photo_keys":  [p.photo_key for p in act.photos] if with_photos else [],
+            "photo_urls":  photo_urls,
         })
     return result
 
@@ -494,6 +510,8 @@ def get_activity_photo_url(
     if not photo:
         raise HTTPException(status_code=404, detail="Foto não encontrada")
 
+    if photo.photo_url and photo.photo_url.startswith(('http://', 'https://')):
+        return {"url": photo.photo_url}
     url = get_presigned_url(photo.photo_key, expires_in=3600)
     return {"url": url}
 
@@ -556,17 +574,8 @@ def generate_and_publish_report_task(organization_id, org_type, year: int, repor
         key = f"activity-reports/{organization_id}/{year}/relatorio_atividades_{year}.pdf"
         url = upload_file(pdf_bytes, key, 'application/pdf')
 
-        # Limpa fotos originais do B2/R2 após publicação
-        for act in activities:
-            try:
-                folder = f"activities/{organization_id}/{act.id}/"
-                delete_folder(folder)
-            except Exception:
-                pass
-            db.query(ActivityPhoto).filter(
-                ActivityPhoto.activity_id == act.id
-            ).delete(synchronize_session=False)
-
+        # Mantém as fotos originais no Cloudflare R2 para que os links clicáveis no PDF
+        # e as miniaturas na tela continuem acessíveis permanentemente sem reprocessamento.
         report.report_url = url
         report.status = 'published'
         db.commit()

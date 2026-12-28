@@ -1084,12 +1084,15 @@
             </div>` : ''}
           </div>
           <div class="photo-grid">
-            ${(act.photos || []).map(p => `
+            ${(act.photos || []).map((p, idx) => `
               <div style="position:relative;display:inline-block">
                 <img
                   src="${p.photo_url}"
+                  loading="lazy"
+                  decoding="async"
                   class="photo-thumb"
-                  title="${isPublished ? 'Foto' : 'Clique no X para remover'}"
+                  onclick="window.open('${p.photo_url}', '_blank', 'noopener')"
+                  title="Clique para abrir a foto ${idx + 1}"
                   style="object-fit:cover;background:var(--slate-100)"
                 />
                 ${!isPublished ? `
@@ -1097,7 +1100,7 @@
                             color:#fff;border-radius:50%;width:18px;height:18px;
                             display:flex;align-items:center;justify-content:center;
                             font-size:.6rem;cursor:pointer"
-                  onclick="removePhoto('${act.id}','${p.id}')">X</div>` : ''}
+                  onclick="event.stopPropagation(); removePhoto('${act.id}','${p.id}')">X</div>` : ''}
               </div>`).join('')}
             ${!isPublished && photoCount < 4 ? `
               <label class="photo-add-btn" title="Adicionar foto">
@@ -1212,6 +1215,49 @@
     if (e.target === document.getElementById('modal-activity')) closeModal('modal-activity')
   })
 
+  async function compressImageFile(file, maxSize = 1200, quality = 0.82) {
+    if (!file || !file.type.startsWith('image/')) return file
+    return new Promise((resolve) => {
+      const img = new Image()
+      const objectUrl = URL.createObjectURL(file)
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl)
+        let { width, height } = img
+        if (width <= maxSize && height <= maxSize && file.size < 400 * 1024) {
+          resolve(file)
+          return
+        }
+        if (width > maxSize || height > maxSize) {
+          if (width > height) {
+            height = Math.round(height * (maxSize / width))
+            width = maxSize
+          } else {
+            width = Math.round(width * (maxSize / height))
+            height = maxSize
+          }
+        }
+        const canvas = document.createElement('canvas')
+        canvas.width = width
+        canvas.height = height
+        const ctx = canvas.getContext('2d')
+        ctx.drawImage(img, 0, 0, width, height)
+        canvas.toBlob((blob) => {
+          if (!blob || blob.size >= file.size) {
+            resolve(file)
+            return
+          }
+          const baseName = (file.name || 'foto').replace(/\.[^.]+$/, '')
+          resolve(new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' }))
+        }, 'image/jpeg', quality)
+      }
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl)
+        resolve(file)
+      }
+      img.src = objectUrl
+    })
+  }
+
   window.uploadPhoto = async (actId, input) => {
     const file = input.files[0]
     if (!file) return
@@ -1225,8 +1271,9 @@
     label.innerHTML = '<span class="spinner spinner-sm" style="margin:0"></span>'
 
     try {
+      const optimizedFile = await compressImageFile(file, 1200, 0.82)
       const fd = new FormData()
-      fd.append('file', file)
+      fd.append('file', optimizedFile)
       await api.upload(`/api/activity-reports/activities/${actId}/photos`, fd)
       await loadActivities()
     } catch(err) {
@@ -1298,11 +1345,10 @@
 
     if (!confirm(
       `Publicar o Relatório de Atividades ${arCurrentYear}?\n\n` +
-      `- Será gerado o PDF final\n` +
-      `- O PDF será salvo no armazenamento\n` +
-      `- As fotos originais serão excluídas (economiza armazenamento)\n` +
+      `- Será gerado o PDF final leve com links clicáveis para todas as fotos\n` +
+      `- As fotos continuam salvas para visualização direta pelo navegador\n` +
       `- As seções de texto ficarão bloqueadas\n\n` +
-      `Pode ser revertido despublicando.`
+      `Pode ser revertido pela administração.`
     )) return
 
     setLoading(btn, true, 'Publicando...')

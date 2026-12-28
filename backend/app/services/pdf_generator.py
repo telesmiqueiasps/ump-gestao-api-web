@@ -1134,36 +1134,34 @@ def _build_raio_x_section(report, W, TC, section_bar_num_func):
 
 
 def _build_activity_photos_section(activities, b2, bucket, W, TC, image_cache, section_bar_num_func):
+    from xml.sax.saxutils import escape as _xml_escape
+    from app.core.config import get_settings
+
+    settings_obj = get_settings()
+    public_domain = (settings_obj.r2_public_domain or '').rstrip('/')
+
     items = [
         section_bar_num_func('IV', 'REGISTROS DE ATIVIDADES'),
+        Spacer(1, 3 * mm),
     ]
 
     act_title_style = _get_paragraph_style(
-        size=10, color=BLACK, bold=False, font_name='Helvetica', leading=14, space_after=4
+        size=10, color=BLACK, bold=False, font_name='Helvetica', leading=14, space_after=3
     )
     act_desc_style = _get_paragraph_style(
-        size=9, color=BLACK, bold=False, font_name='Helvetica', align=4, leading=14, space_after=6
+        size=9, color=BLACK, bold=False, font_name='Helvetica', align=4, leading=13, space_after=4
+    )
+    link_style = _get_paragraph_style(
+        size=8.5, color=colors.HexColor('#1d4ed8'), bold=True, font_name='Helvetica', leading=13, space_after=4
+    )
+    no_photo_style = _get_paragraph_style(
+        size=8, color=GRAY_TXT, bold=False, font_name='Helvetica', leading=11, space_after=4
     )
 
-    first_activity = True
-    for act in activities:
-        keys = act.get('photo_keys', [])
-        bytes_list = act.get('photos_bytes', [])
-
-        photos_data = []
-        if keys:
-            for k in keys:
-                photos_data.append((k, None))
-        elif bytes_list:
-            for b in bytes_list:
-                if b:
-                    photos_data.append((None, b))
-
-        if first_activity:
-            items.append(Spacer(1, 3 * mm))
-            first_activity = False
-        else:
-            items.append(PageBreak())
+    for idx, act in enumerate(activities):
+        urls = list(act.get('photo_urls') or [])
+        if not urls and act.get('photo_keys') and public_domain:
+            urls = [f"{public_domain}/{str(k).lstrip('/')}" for k in act.get('photo_keys', []) if k]
 
         start = datetime.date.fromisoformat(act['start_date'])
         end   = datetime.date.fromisoformat(act['end_date']) if act.get('end_date') else None
@@ -1172,72 +1170,29 @@ def _build_activity_photos_section(activities, b2, bucket, W, TC, image_cache, s
         else:
             date_str = start.strftime('%d/%m/%Y')
 
-        items.append(Paragraph(f'{date_str} — <b>{act["title"]}</b>', act_title_style))
+        block = [
+            Paragraph(f'{date_str} — <b>{_xml_escape(act["title"])}</b>', act_title_style)
+        ]
 
         if act.get('description'):
-            items.append(Paragraph(act['description'], act_desc_style))
+            block.append(Paragraph(_xml_escape(act['description']).replace('\n', '<br/>'), act_desc_style))
 
-        if not photos_data:
-            items.append(Spacer(1, 4 * mm))
-            continue
+        valid_urls = [u.strip() for u in urls if u and str(u).strip().startswith(('http://', 'https://'))]
+        if valid_urls:
+            links_html = '  &nbsp;|&nbsp;  '.join(
+                f'<a href="{_xml_escape(u, {"\"": "&quot;"})}" color="#1d4ed8"><u>Abrir Foto {i + 1}</u></a>'
+                for i, u in enumerate(valid_urls)
+            )
+            block.append(Paragraph(f'<b>Registros Fotográficos:</b> &nbsp;{links_html}', link_style))
+        else:
+            block.append(Paragraph('Sem fotos anexadas para esta atividade.', no_photo_style))
 
-        n = len(photos_data)
-        MAX_H = 180 * mm
+        if idx < len(activities) - 1:
+            block.append(Spacer(1, 2 * mm))
+            block.append(HRFlowable(width=W, thickness=0.4, color=GRAY_LINE))
+            block.append(Spacer(1, 3 * mm))
 
-        if n == 1:
-            items.append(LazyImage(b2, bucket, photo_key=photos_data[0][0], photo_bytes=photos_data[0][1], max_w=W, max_h=MAX_H, image_cache=image_cache))
-
-        elif n == 2:
-            half = (W - 3 * mm) / 2
-            row = Table([
-                [LazyImage(b2, bucket, photo_key=photos_data[0][0], photo_bytes=photos_data[0][1], max_w=half, max_h=MAX_H / 2, image_cache=image_cache),
-                 LazyImage(b2, bucket, photo_key=photos_data[1][0], photo_bytes=photos_data[1][1], max_w=half, max_h=MAX_H / 2, image_cache=image_cache)]
-            ], colWidths=[half, half])
-            row.setStyle(TableStyle([
-                ('VALIGN',  (0, 0), (-1, -1), 'MIDDLE'),
-                ('ALIGN',   (0, 0), (-1, -1), 'CENTER'),
-                ('LEFTPADDING',  (0, 0), (-1, -1), 0),
-                ('RIGHTPADDING', (0, 0), (-1, -1), 0),
-            ]))
-            items.append(row)
-
-        elif n == 3:
-            half = (W - 3 * mm) / 2
-            row_h = MAX_H / 2 - 3 * mm
-            top_row = Table([
-                [LazyImage(b2, bucket, photo_key=photos_data[0][0], photo_bytes=photos_data[0][1], max_w=half, max_h=row_h, image_cache=image_cache),
-                 LazyImage(b2, bucket, photo_key=photos_data[1][0], photo_bytes=photos_data[1][1], max_w=half, max_h=row_h, image_cache=image_cache)]
-            ], colWidths=[half, half])
-            top_row.setStyle(TableStyle([
-                ('VALIGN',  (0, 0), (-1, -1), 'MIDDLE'),
-                ('ALIGN',   (0, 0), (-1, -1), 'CENTER'),
-                ('LEFTPADDING',  (0, 0), (-1, -1), 0),
-                ('RIGHTPADDING', (0, 0), (-1, -1), 0),
-            ]))
-            items.append(top_row)
-            items.append(Spacer(1, 3 * mm))
-            bot = LazyImage(b2, bucket, photo_key=photos_data[2][0], photo_bytes=photos_data[2][1], max_w=W / 2, max_h=row_h, image_cache=image_cache)
-            bot_row = Table([[bot]], colWidths=[W])
-            bot_row.setStyle(TableStyle([('ALIGN', (0, 0), (-1, -1), 'CENTER')]))
-            items.append(bot_row)
-
-        else:  # 4 fotos — grade 2×2
-            half = (W - 3 * mm) / 2
-            row_h = MAX_H / 2 - 3 * mm
-            for i in range(0, 4, 2):
-                pair = Table([
-                    [LazyImage(b2, bucket, photo_key=photos_data[i][0], photo_bytes=photos_data[i][1], max_w=half, max_h=row_h, image_cache=image_cache),
-                     LazyImage(b2, bucket, photo_key=photos_data[i + 1][0], photo_bytes=photos_data[i + 1][1], max_w=half, max_h=row_h, image_cache=image_cache)]
-                ], colWidths=[half, half])
-                pair.setStyle(TableStyle([
-                    ('VALIGN',  (0, 0), (-1, -1), 'MIDDLE'),
-                    ('ALIGN',   (0, 0), (-1, -1), 'CENTER'),
-                    ('LEFTPADDING',  (0, 0), (-1, -1), 0),
-                    ('RIGHTPADDING', (0, 0), (-1, -1), 0),
-                ]))
-                items.append(pair)
-                if i == 0:
-                    items.append(Spacer(1, 3 * mm))
+        items.append(KeepTogether(block))
 
     return items
 
@@ -1304,9 +1259,9 @@ def generate_activity_report(
     settings_obj = get_settings()
     bucket = settings_obj.b2_bucket_name
 
-    # 1. Processamento e download paralelo de imagens com cache temporário em memória
+    # Sem download/processamento de imagens no servidor: o PDF usa links clicáveis diretos para o R2
     image_cache = {}
-    photo_count = _download_and_process_photos_parallel(activities, b2, bucket, image_cache)
+    photo_count = sum(len(a.get('photo_urls') or a.get('photo_keys') or []) for a in activities)
     t_photos = time.perf_counter()
 
     buf = io.BytesIO()
