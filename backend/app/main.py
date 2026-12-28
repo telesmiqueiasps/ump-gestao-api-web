@@ -113,7 +113,8 @@ try:
         ]
         for idx_sql in perf_indexes:
             try:
-                conn.execute(text(idx_sql))
+                with conn.begin_nested():
+                    conn.execute(text(idx_sql))
             except Exception:
                 pass
 except Exception as e:

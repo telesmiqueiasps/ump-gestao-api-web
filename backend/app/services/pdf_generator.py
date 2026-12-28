@@ -1179,10 +1179,12 @@ def _build_activity_photos_section(activities, b2, bucket, W, TC, image_cache, s
 
         valid_urls = [u.strip() for u in urls if u and str(u).strip().startswith(('http://', 'https://'))]
         if valid_urls:
-            links_html = '  &nbsp;|&nbsp;  '.join(
-                f'<a href="{_xml_escape(u, {"\"": "&quot;"})}" color="#1d4ed8"><u>Abrir Foto {i + 1}</u></a>'
-                for i, u in enumerate(valid_urls)
-            )
+            quote_map = {'"': '&quot;'}
+            links_parts = []
+            for i, u in enumerate(valid_urls):
+                safe_u = _xml_escape(u, quote_map)
+                links_parts.append(f'<a href="{safe_u}" color="#1d4ed8"><u>Abrir Foto {i + 1}</u></a>')
+            links_html = '  &nbsp;|&nbsp;  '.join(links_parts)
             block.append(Paragraph(f'<b>Registros Fotográficos:</b> &nbsp;{links_html}', link_style))
         else:
             block.append(Paragraph('Sem fotos anexadas para esta atividade.', no_photo_style))
