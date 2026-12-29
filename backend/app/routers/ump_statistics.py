@@ -425,9 +425,11 @@ def get_ump_statistics_metrics(
         else:
             calendar_events = act_events
 
-        # ACI na Federação: valor por sócio configurado no financeiro x total de sócios; arrecadado = soma de ACI Recebida no financeiro
+        # ACI na Federação: valor por sócio configurado no financeiro (por ano) x total de sócios; arrecadado = soma de ACI Recebida no financeiro
+        from app.services.aci_config import get_aci_year_value
         fed_obj = db.query(Federation).filter(Federation.id == current_user.organization_id).first()
-        aci_year_val = float(getattr(fed_obj, 'aci_year_value', 0) or 0) if fed_obj else 0.0
+        fed_fallback = float(getattr(fed_obj, 'aci_year_value', 0) or 0) if fed_obj else 0.0
+        aci_year_val = get_aci_year_value(db, current_user.organization_id, target_year, fed_fallback)
         total_registered_fed = active_members_count + coop_members_count
         total_aci_to_collect = round(aci_year_val * total_registered_fed, 2)
 
@@ -515,7 +517,9 @@ def get_ump_statistics_metrics(
         else:
             calendar_events = act_events
 
-        aci_year_val = float(local_obj.aci_year_value or 0) if local_obj else 0.0
+        from app.services.aci_config import get_aci_year_value
+        local_fallback = float(local_obj.aci_year_value or 0) if local_obj else 0.0
+        aci_year_val = get_aci_year_value(db, resolved_local_id, target_year, local_fallback)
         total_registered_local = active_members_count + coop_members_count
         total_aci_to_collect = round(aci_year_val * total_registered_local, 2)
 

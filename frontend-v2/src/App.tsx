@@ -17,6 +17,13 @@ import { StatisticsPage } from './pages/StatisticsPage'
 import { SignaturePage } from './pages/SignaturePage'
 import { ElectionsPage } from './pages/ElectionsPage'
 import { CongressesPage } from './pages/CongressesPage'
+import { AdminPage } from './pages/AdminPage'
+import { UsersPage } from './pages/UsersPage'
+import { PublicVotePage } from './pages/public/PublicVotePage'
+import { PublicVoterCodesPage } from './pages/public/PublicVoterCodesPage'
+import { PublicSurveyPage } from './pages/public/PublicSurveyPage'
+import { PublicCommissionPage } from './pages/public/PublicCommissionPage'
+import { PublicPastorApprovalPage } from './pages/public/PublicPastorApprovalPage'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -55,6 +62,18 @@ export function App() {
               }
             />
 
+            {/* Páginas Públicas (rotas limpas + aliases legados) */}
+            <Route path="/votacao" element={<PublicVotePage />} />
+            <Route path="/pages/votacao.html" element={<PublicVotePage />} />
+            <Route path="/codigos-eleicao" element={<PublicVoterCodesPage />} />
+            <Route path="/pages/codigos-eleicao.html" element={<PublicVoterCodesPage />} />
+            <Route path="/estatistica" element={<PublicSurveyPage />} />
+            <Route path="/pages/survey.html" element={<PublicSurveyPage />} />
+            <Route path="/comissao" element={<PublicCommissionPage />} />
+            <Route path="/pages/comissao-relator.html" element={<PublicCommissionPage />} />
+            <Route path="/credencial-pastor" element={<PublicPastorApprovalPage />} />
+            <Route path="/pages/credencial-pastor.html" element={<PublicPastorApprovalPage />} />
+
             <Route
               path="/"
               element={
@@ -65,6 +84,7 @@ export function App() {
             >
               <Route index element={<DashboardPage />} />
               <Route path="board" element={<BoardPage />} />
+              <Route path="users" element={<UsersPage />} />
               <Route path="finances" element={<FinancesPage />} />
               <Route path="members" element={<MembersPage />} />
               <Route path="local-umps" element={<LocalUmpsPage />} />
@@ -77,6 +97,7 @@ export function App() {
               <Route path="congressos" element={<CongressesPage />} />
               <Route path="signature" element={<SignaturePage />} />
               <Route path="profile" element={<ProfilePage />} />
+              <Route path="admin" element={<AdminPage />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

@@ -85,6 +85,15 @@ try:
                 updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
             );
         """))
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS organization_aci_values (
+                organization_id UUID NOT NULL,
+                fiscal_year INTEGER NOT NULL,
+                aci_year_value NUMERIC(10, 2) NOT NULL DEFAULT 0,
+                updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+                PRIMARY KEY (organization_id, fiscal_year)
+            );
+        """))
 
         # Índices de performance nas consultas mais frequentes
         perf_indexes = [

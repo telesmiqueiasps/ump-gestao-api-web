@@ -256,7 +256,47 @@ def deactivate_user(
     db.commit()
 
 
-# Editar dados de usuário (apenas presidente e vice)
+def _get_manageable_target_user(db: Session, user_id: UUID, current_user: User) -> User:
+    """
+    Valida permissão (Presidente, Vice-Presidente ou Secretário Presbiterial)
+    e retorna o usuário alvo se pertencer à mesma organização ou a uma UMP Local da Federação.
+    """
+    from app.models.local_ump import LocalUmp
+
+    year = datetime.date.today().year
+    roles = db.query(UserRole).filter(
+        UserRole.user_id == current_user.id,
+        UserRole.fiscal_year == year,
+        UserRole.is_active == True,
+    ).all()
+    role_values = {r.role.value if hasattr(r.role, 'value') else str(r.role) for r in roles}
+    if not (role_values & {'presidente', 'vice_presidente', 'secretario_presbiterial'}):
+        raise HTTPException(
+            status_code=403,
+            detail="Apenas Presidente, Vice-Presidente ou Secretário Presbiterial podem gerenciar usuários"
+        )
+
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+
+    if str(target.organization_id) == str(current_user.organization_id):
+        return target
+
+    cur_org_type = current_user.organization_type.value if hasattr(current_user.organization_type, 'value') else str(current_user.organization_type)
+    tgt_org_type = target.organization_type.value if hasattr(target.organization_type, 'value') else str(target.organization_type)
+    if cur_org_type == 'federation' and tgt_org_type == 'local_ump':
+        local = db.query(LocalUmp).filter(
+            LocalUmp.id == target.organization_id,
+            LocalUmp.federation_id == current_user.organization_id,
+        ).first()
+        if local:
+            return target
+
+    raise HTTPException(status_code=403, detail="Acesso negado para gerenciar este usuário")
+
+
+# Editar dados de usuário (própria organização ou UMP Local da Federação)
 @router.put("/{user_id}")
 def update_user(
     user_id: UUID,
@@ -264,33 +304,13 @@ def update_user(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    # Apenas presidente e vice podem editar
-    year = datetime.date.today().year
-    ur = db.query(UserRole).filter(
-        UserRole.user_id == current_user.id,
-        UserRole.fiscal_year == year,
-        UserRole.is_active == True,
-    ).first()
-    role = ur.role.value if ur and hasattr(ur.role, 'value') else str(ur.role) if ur else ''
-    if role not in {'presidente', 'vice_presidente'}:
-        raise HTTPException(
-            status_code=403,
-            detail="Apenas Presidente ou Vice-Presidente podem editar usuários"
-        )
-
-    # Busca o usuário alvo — deve ser da mesma organização
-    target = db.query(User).filter(
-        User.id == user_id,
-        User.organization_id == current_user.organization_id,
-    ).first()
-    if not target:
-        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+    target = _get_manageable_target_user(db, user_id, current_user)
 
     # Valida email duplicado se estiver mudando
     if payload.email and payload.email.lower() != target.email.lower():
         existing = db.query(User).filter(
             sqlfunc.lower(User.email) == payload.email.lower().strip(),
-            User.organization_id == current_user.organization_id,
+            User.organization_id == target.organization_id,
         ).first()
         if existing:
             raise HTTPException(
@@ -317,7 +337,7 @@ def update_user(
     }
 
 
-# Reset de senha para 123456 (apenas presidente e vice)
+# Reset de senha para 123456 (própria organização ou UMP Local da Federação)
 @router.post("/{user_id}/reset-password-default")
 def reset_password_default(
     user_id: UUID,
@@ -326,26 +346,7 @@ def reset_password_default(
 ):
     from app.core.security import hash_password
 
-    # Apenas presidente e vice
-    year = datetime.date.today().year
-    ur = db.query(UserRole).filter(
-        UserRole.user_id == current_user.id,
-        UserRole.fiscal_year == year,
-        UserRole.is_active == True,
-    ).first()
-    role = ur.role.value if ur and hasattr(ur.role, 'value') else str(ur.role) if ur else ''
-    if role not in {'presidente', 'vice_presidente'}:
-        raise HTTPException(
-            status_code=403,
-            detail="Apenas Presidente ou Vice-Presidente podem resetar senhas"
-        )
-
-    target = db.query(User).filter(
-        User.id == user_id,
-        User.organization_id == current_user.organization_id,
-    ).first()
-    if not target:
-        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+    target = _get_manageable_target_user(db, user_id, current_user)
 
     new_hash = hash_password("123456")
 

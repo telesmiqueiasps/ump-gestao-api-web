@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useQuery, useMutation } from '@tanstack/react-query'
 import {
   LayoutDashboard,
   User,
@@ -18,10 +19,25 @@ import {
   Menu,
   X,
   LogOut,
+  Settings,
+  ArrowRightLeft,
+  CheckCircle2,
+  Loader2,
+  UserCog,
 } from 'lucide-react'
+import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 import { Avatar } from './Avatar'
 import { getRoleLabel } from '../lib/format'
+import type { LoginResponse, OrgType } from '../types/auth'
+
+interface MyOrgItem {
+  user_id: string
+  organization_id: string
+  org_name: string
+  organization_type: OrgType
+  role: string
+}
 
 interface NavItem {
   id: string
@@ -38,6 +54,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'finances', label: 'Financeiro', to: '/finances', icon: Wallet, group: 'gestao' },
   { id: 'members', label: 'Sócios', to: '/members', icon: Users, group: 'gestao' },
   { id: 'board', label: 'Diretoria', to: '/board', icon: ShieldCheck, group: 'gestao' },
+  { id: 'users', label: 'Usuários', to: '/users', icon: UserCog, group: 'gestao', fedOnly: true },
   {
     id: 'local-umps',
     label: 'UMPs Locais',
@@ -72,9 +89,39 @@ const GROUP_LABELS: Record<NavItem['group'], string> = {
 }
 
 export function AppShell() {
-  const { user, org, isFederation, canAccessPage, logout } = useAuth()
+  const { user, org, isFederation, isAdmin, canAccessPage, completeLogin, logout } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [orgMenuOpen, setOrgMenuOpen] = useState(false)
+  const orgMenuRef = useRef<HTMLDivElement | null>(null)
   const navigate = useNavigate()
+
+  const { data: myOrgs = [] } = useQuery<MyOrgItem[]>({
+    queryKey: ['my-organizations', user?.id],
+    queryFn: () => api.get<MyOrgItem[]>('/api/users/my-organizations'),
+    enabled: !!user?.id,
+    staleTime: 5 * 60 * 1000,
+  })
+
+  const switchOrgMutation = useMutation({
+    mutationFn: (targetUserId: string) =>
+      api.post<LoginResponse>('/api/auth/login/select-org', { user_id: targetUserId }),
+    onSuccess: (data) => {
+      completeLogin(data)
+      setOrgMenuOpen(false)
+      navigate('/', { replace: true })
+    },
+  })
+
+  useEffect(() => {
+    if (!orgMenuOpen) return
+    const handleClickOutside = (e: MouseEvent) => {
+      if (orgMenuRef.current && !orgMenuRef.current.contains(e.target as Node)) {
+        setOrgMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [orgMenuOpen])
 
   const currentYear = new Date().getFullYear()
   const societyType = org?.society_type || 'UMP'
@@ -170,6 +217,25 @@ export function AppShell() {
               </div>
             </div>
           ))}
+
+          {isAdmin && (
+            <div className="border-t border-white/10 pt-3">
+              <NavLink
+                to="/admin"
+                onClick={() => setSidebarOpen(false)}
+                className={({ isActive }) =>
+                  `relative flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[15px] font-semibold transition-colors ${
+                    isActive
+                      ? 'bg-[#1B2A68] text-[#F5C679] before:absolute before:top-2 before:bottom-2 before:left-0 before:w-1 before:rounded-r before:bg-[#E8A33D]'
+                      : 'text-[#F5C679] hover:bg-white/5'
+                  }`
+                }
+              >
+                <Settings className="h-[18px] w-[18px] shrink-0" />
+                <span className="truncate">Admin</span>
+              </NavLink>
+            </div>
+          )}
         </nav>
 
         <div className="border-t border-white/10 px-4 py-3 text-xs text-[#C9D2F2]/70">
@@ -203,7 +269,69 @@ export function AppShell() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3">
+              {myOrgs.length > 1 && (
+                <div ref={orgMenuRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setOrgMenuOpen((prev) => !prev)}
+                    title="Trocar de organização"
+                    aria-label="Trocar de organização"
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-[10px] border px-2.5 text-xs font-bold transition-colors ${
+                      orgMenuOpen
+                        ? 'border-[#1E3A9F] bg-[#1E3A9F] text-white'
+                        : 'border-[#E1E4EF] bg-white text-[#111936] hover:border-[#1E3A9F] hover:text-[#1E3A9F]'
+                    }`}
+                  >
+                    {switchOrgMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <ArrowRightLeft className="h-4 w-4" />
+                    )}
+                    <span className="hidden md:inline">Trocar</span>
+                  </button>
+
+                  {orgMenuOpen && (
+                    <div className="fixed inset-x-4 top-[calc(4rem+env(safe-area-inset-top)+0.5rem)] z-50 overflow-hidden rounded-[14px] border border-[#E1E4EF] bg-white shadow-lg sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-72">
+                      <div className="border-b border-[#E1E4EF] bg-[#F5F6FA] px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-[#525D7A]">
+                        Trocar de Organização
+                      </div>
+                      <div className="max-h-72 divide-y divide-[#E1E4EF] overflow-y-auto">
+                        {myOrgs.map((o) => {
+                          const isCurrent = o.organization_id === user?.organization_id
+                          return (
+                            <button
+                              key={o.user_id}
+                              type="button"
+                              disabled={isCurrent || switchOrgMutation.isPending}
+                              onClick={() => switchOrgMutation.mutate(o.user_id)}
+                              className={`flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm transition ${
+                                isCurrent
+                                  ? 'bg-[#1E3A9F]/5 font-semibold text-[#101C4E]'
+                                  : 'bg-white text-[#111936] hover:bg-[#F5F6FA]'
+                              }`}
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <Building2 className="h-4 w-4 shrink-0 text-[#525D7A]" />
+                                <div className="min-w-0">
+                                  <div className="truncate text-xs font-bold">{o.org_name}</div>
+                                  <div className="truncate text-[11px] text-[#525D7A]">
+                                    {getRoleLabel(o.role)}
+                                  </div>
+                                </div>
+                              </div>
+                              {isCurrent && (
+                                <CheckCircle2 className="h-4 w-4 shrink-0 text-[#1E3A9F]" />
+                              )}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="hidden text-right sm:block">
                 <div className="text-sm font-semibold text-[#111936]">{user?.full_name}</div>
                 <div className="text-xs text-[#525D7A]">
@@ -225,8 +353,8 @@ export function AppShell() {
         </header>
 
         {/* Área de Rolagem Independente */}
-        <div className="scroll-touch flex-1 overflow-y-auto overscroll-contain">
-          <main className="mx-auto w-full max-w-6xl p-4 pb-8 lg:p-6">
+        <div className="scroll-touch flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+          <main className="mx-auto w-full max-w-6xl min-w-0 p-4 pb-8 lg:p-6">
             <Outlet />
           </main>
         </div>

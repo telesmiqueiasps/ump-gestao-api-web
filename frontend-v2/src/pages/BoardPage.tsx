@@ -174,27 +174,27 @@ export function BoardPage() {
           Nenhum membro da diretoria cadastrado para {year}.
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {board.map((m) => (
             <div
               key={m.id}
-              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-slate-300"
+              className="flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-slate-300 sm:p-5"
             >
-              <div>
-                <div className="flex items-center gap-3.5">
+              <div className="min-w-0">
+                <div className="flex min-w-0 items-center gap-3">
                   <Avatar name={m.member_name} avatarUrl={m.avatar_url} size="lg" />
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="truncate font-bold text-slate-900">{m.member_name}</div>
-                    <span className="mt-1 inline-block rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
+                    <span className="mt-1 inline-block max-w-full truncate rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
                       {getRoleLabel(m.role)}
                     </span>
                   </div>
                 </div>
 
                 {m.contact && (
-                  <div className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
-                    <Phone className="h-3.5 w-3.5" />
-                    <span>{m.contact}</span>
+                  <div className="mt-3 flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
+                    <Phone className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{m.contact}</span>
                   </div>
                 )}
               </div>

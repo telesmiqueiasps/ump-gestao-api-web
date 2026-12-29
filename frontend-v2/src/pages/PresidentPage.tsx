@@ -534,11 +534,11 @@ export function PresidentPage() {
             )}
           </div>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {activities.map((act) => (
               <div
                 key={act.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+                className="flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
@@ -675,7 +675,7 @@ export function PresidentPage() {
             <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
           </div>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {(
               [
                 {
@@ -723,12 +723,12 @@ export function PresidentPage() {
                 <div
                   key={sec.id}
                   onClick={() => setEditingSection(sec.id)}
-                  className="flex cursor-pointer flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-blue-300 hover:bg-blue-50/20"
+                  className="flex min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-blue-300 hover:bg-blue-50/20 sm:p-5"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <h3 className="font-bold text-slate-900">{sec.title}</h3>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="break-words font-bold text-slate-900">{sec.title}</h3>
                         <p className="mt-0.5 truncate text-xs text-slate-500">{sec.subtitle}</p>
                       </div>
                       <span
@@ -742,7 +742,7 @@ export function PresidentPage() {
                       </span>
                     </div>
 
-                    <p className="mt-3 line-clamp-4 whitespace-pre-line text-sm text-slate-600">
+                    <p className="mt-3 line-clamp-4 break-words whitespace-pre-line text-sm text-slate-600">
                       {filled
                         ? sec.value
                         : 'Clique no botão abaixo para abrir o editor dedicado e redigir esta seção.'}

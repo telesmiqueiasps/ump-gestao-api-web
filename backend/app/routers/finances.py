@@ -53,6 +53,7 @@ class CongressClosePayload(BaseModel):
 
 class AciConfigUpdate(BaseModel):
     aci_year_value: float
+    fiscal_year: Optional[int] = None
 
 
 INCOME_TYPES = {TransactionType.outras_receitas, TransactionType.aci_recebida}
@@ -103,26 +104,39 @@ def _get_org_for_aci_config(db: Session, current_user: User):
 # Obter valor configurado da ACI do ano (Federação ou UMP Local)
 @router.get("/aci-config")
 def get_aci_config(
+    year: Optional[int] = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    from app.services.aci_config import get_aci_year_value
+
+    target_year = year or datetime.date.today().year
     org = _get_org_for_aci_config(db, current_user)
-    return {"aci_year_value": float(getattr(org, "aci_year_value", 0) or 0)}
+    fallback_val = float(getattr(org, "aci_year_value", 0) or 0)
+    val = get_aci_year_value(db, current_user.organization_id, target_year, fallback_val)
+    return {"fiscal_year": target_year, "aci_year_value": val}
 
 
 # Atualizar valor configurado da ACI do ano (Federação ou UMP Local)
 @router.put("/aci-config")
 def update_aci_config(
     payload: AciConfigUpdate,
+    year: Optional[int] = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    from app.services.aci_config import set_aci_year_value
+
     if payload.aci_year_value < 0:
         raise HTTPException(status_code=400, detail="O valor da ACI não pode ser negativo")
+    target_year = payload.fiscal_year or year or datetime.date.today().year
     org = _get_org_for_aci_config(db, current_user)
-    org.aci_year_value = payload.aci_year_value
+    val = set_aci_year_value(db, current_user.organization_id, target_year, payload.aci_year_value)
+    # Atualiza o campo legado apenas quando for o ano atual, sem impactar anos anteriores ou futuros
+    if target_year == datetime.date.today().year:
+        org.aci_year_value = val
     db.commit()
-    return {"aci_year_value": float(org.aci_year_value or 0)}
+    return {"fiscal_year": target_year, "aci_year_value": val}
 
 
 # Criar ou abrir período financeiro

@@ -291,7 +291,7 @@ export function StatisticsPage() {
   }
 
   const handleCopyLink = (v: CollectorVoter) => {
-    const link = `${window.location.origin}/pages/survey.html?token=${v.access_token}`
+    const link = `${window.location.origin}/estatistica?token=${v.access_token}`
     navigator.clipboard.writeText(link)
     setCopiedId(v.response_id)
     setTimeout(() => setCopiedId(null), 2000)

@@ -15,6 +15,7 @@ interface AuthContextValue {
   isAuthenticated: boolean
   isFederation: boolean
   isLocalUmp: boolean
+  isAdmin: boolean
   isLoadingOrg: boolean
   hasRole: (...roles: string[]) => boolean
   canAccessPage: (page: string) => boolean
@@ -39,6 +40,7 @@ const DEFAULT_PAGE_ROLES: Record<string, string[] | null> = {
   finances: ['presidente', 'vice_presidente', 'tesoureiro', 'conselheiro', 'secretario_presbiterial'],
   members: ['presidente', 'vice_presidente', 'tesoureiro', 'conselheiro', 'secretario_presbiterial'],
   board: ['presidente', 'vice_presidente', 'conselheiro', 'secretario_presbiterial'],
+  users: ['presidente', 'vice_presidente', 'secretario_presbiterial'],
   'local-umps': ['presidente', 'vice_presidente', 'conselheiro', 'secretario_presbiterial'],
   secretary: ['presidente', 'vice_presidente', '1_secretario', '2_secretario', 'secretario_executivo', 'conselheiro', 'secretario_presbiterial'],
   president: ['presidente', 'vice_presidente', 'conselheiro', 'secretario_presbiterial'],
@@ -59,6 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isAuthenticated = !!user && !!localStorage.getItem('access_token')
   const isFederation = user?.organization_type === 'federation'
   const isLocalUmp = user?.organization_type === 'local_ump'
+  const isAdmin = user?.organization_id === 'cf5aaa60-0fd1-4ee5-a0cd-a37849b87a09'
 
   const { data: org = null, isLoading: isLoadingOrg } = useQuery<OrgProfile>({
     queryKey: ['org-profile', user?.organization_id, user?.organization_type],
@@ -128,6 +131,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return effectiveCustomPerms[page]
       }
 
+      if (page === 'users') {
+        if (!isFederation) return false
+        return user.roles.some((r) =>
+          ['presidente', 'vice_presidente', 'secretario_presbiterial'].includes(r),
+        )
+      }
+
       if (rolePermissions && user.roles.length > 0) {
         let foundRole = false
         for (const r of user.roles) {
@@ -155,13 +165,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated,
       isFederation,
       isLocalUmp,
+      isAdmin,
       isLoadingOrg,
       hasRole,
       canAccessPage,
       completeLogin,
       logout,
     }),
-    [user, org, rolePermissions, isAuthenticated, isFederation, isLocalUmp, isLoadingOrg, hasRole, canAccessPage, completeLogin, logout]
+    [user, org, rolePermissions, isAuthenticated, isFederation, isLocalUmp, isAdmin, isLoadingOrg, hasRole, canAccessPage, completeLogin, logout]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

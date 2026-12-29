@@ -139,9 +139,12 @@ export function FinancesPage() {
     retry: false,
   })
 
-  const { data: aciConfig } = useQuery<{ aci_year_value: number }>({
-    queryKey: ['aci-config', user?.organization_id],
-    queryFn: () => api.get<{ aci_year_value: number }>('/api/finances/aci-config'),
+  const { data: aciConfig } = useQuery<{ fiscal_year?: number; aci_year_value: number }>({
+    queryKey: ['aci-config', user?.organization_id, year],
+    queryFn: () =>
+      api.get<{ fiscal_year?: number; aci_year_value: number }>(
+        `/api/finances/aci-config?year=${year}`,
+      ),
   })
 
   const { data: localFeesConfig } = useQuery<{ monthly_fee_value: number; aci_year_value: number }>({
@@ -163,9 +166,11 @@ export function FinancesPage() {
   })
 
   const saveAciMutation = useMutation({
-    mutationFn: (val: number) => api.put('/api/finances/aci-config', { aci_year_value: val }),
+    mutationFn: (val: number) =>
+      api.put('/api/finances/aci-config', { aci_year_value: val, fiscal_year: year }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['aci-config', user?.organization_id] })
+      queryClient.invalidateQueries({ queryKey: ['aci-config', user?.organization_id, year] })
+      queryClient.invalidateQueries({ queryKey: ['aci-summary'] })
       setAciModalOpen(false)
     },
   })
@@ -411,8 +416,8 @@ export function FinancesPage() {
                 <Banknote className="h-4 w-4 text-emerald-600" />
                 <span>
                   {aciConfig?.aci_year_value
-                    ? `ACI: ${formatCurrency(aciConfig.aci_year_value)}`
-                    : 'Valor da ACI'}
+                    ? `ACI ${year}: ${formatCurrency(aciConfig.aci_year_value)}`
+                    : `Valor da ACI (${year})`}
                 </span>
               </button>
             </>
@@ -883,7 +888,7 @@ export function FinancesPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]">
           <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">Valor da ACI do Ano</h2>
+              <h2 className="text-lg font-bold text-slate-900">Valor da ACI — {year}</h2>
               <button
                 type="button"
                 onClick={() => setAciModalOpen(false)}

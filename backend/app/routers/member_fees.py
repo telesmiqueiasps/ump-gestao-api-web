@@ -410,8 +410,9 @@ def list_aci_contributions(
     if not member:
         raise HTTPException(status_code=404, detail="Sócio não encontrado")
 
+    from app.services.aci_config import get_aci_year_value
     local = db.query(LocalUmp).filter(LocalUmp.id == current_user.organization_id).first()
-    aci_year_value = float(local.aci_year_value or 0)
+    aci_year_value = get_aci_year_value(db, current_user.organization_id, year, float(local.aci_year_value or 0) if local else 0.0)
 
     settings_obj = get_settings()
     contributions = db.query(MemberAciContribution).filter(
@@ -622,7 +623,8 @@ def get_aci_summary(
     if not local:
         raise HTTPException(status_code=404, detail="UMP Local não encontrada")
 
-    aci_year_value = float(local.aci_year_value or 0)
+    from app.services.aci_config import get_aci_year_value
+    aci_year_value = get_aci_year_value(db, current_user.organization_id, year, float(local.aci_year_value or 0))
 
     total_members = db.query(Member).filter(
         Member.local_ump_id == current_user.organization_id,

@@ -16,6 +16,17 @@ export interface OrgProfile {
   synodal_name?: string | null
   church_name?: string | null
   pastor_name?: string | null
+  pastor_contact?: string | null
+  organization_date?: string | null
+  address?: string | null
+  cep?: string | null
+  logradouro?: string | null
+  numero?: string | null
+  bairro?: string | null
+  cidade?: string | null
+  estado?: string | null
+  latitude?: number | null
+  longitude?: number | null
   logo_url?: string | null
   theme_color?: string | null
   society_type?: string | null
