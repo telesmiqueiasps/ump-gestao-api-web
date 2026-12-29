@@ -17,6 +17,20 @@ export interface PublicLocalPin {
   logo_url?: string | null
 }
 
+export function formatPastorOrDirigente(value?: string | null): { label: string; name: string } | null {
+  const raw = (value || '').trim()
+  if (!raw) return null
+  if (/^dirigente[\s.:-]+/i.test(raw)) {
+    const name = raw.replace(/^dirigente[\s.:-]+/i, '').trim()
+    return name ? { label: 'Dirigente', name } : null
+  }
+  if (/^pastor[\s.:-]+/i.test(raw)) {
+    const name = raw.replace(/^pastor[\s.:-]+/i, '').trim()
+    return name ? { label: 'Pastor', name } : null
+  }
+  return { label: 'Pastor', name: raw }
+}
+
 function esc(s: string) {
   return s
     .replace(/&/g, '&amp;')
@@ -66,17 +80,20 @@ export function LocalsMap({ locals }: { locals: PublicLocalPin[] }) {
         l.cidade ? `${l.cidade}${l.estado ? ` - ${l.estado}` : ''}` : null,
       ]
         .filter(Boolean)
-        .join(' • ')
+        .join(' · ')
+
+      const leader = formatPastorOrDirigente(l.pastor_name)
 
       L.marker([lat, lng], { icon })
         .addTo(map)
         .bindPopup(`
-          <div style="font-family:inherit;min-width:170px;">
-            <strong style="font-size:13px;color:#101C4E;display:block;">${esc(l.name)}</strong>
-            ${l.church_name ? `<div style="font-size:11px;color:#525D7A;margin-top:2px;">${esc(l.church_name)}</div>` : ''}
-            ${addr ? `<div style="font-size:11px;color:#525D7A;margin-top:4px;">${esc(addr)}</div>` : ''}
+          <div style="font-family:inherit;min-width:180px;">
+            <strong style="font-size:14px;color:#101C4E;display:block;line-height:1.3;">${esc(l.name)}</strong>
+            ${l.church_name ? `<div style="font-size:12px;color:#525D7A;margin-top:2px;">${esc(l.church_name)}</div>` : ''}
+            ${leader ? `<div style="font-size:12px;color:#525D7A;margin-top:4px;">${esc(leader.label)}: ${esc(leader.name)}</div>` : ''}
+            ${addr ? `<div style="font-size:12px;color:#525D7A;margin-top:4px;">${esc(addr)}</div>` : ''}
             <a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener noreferrer"
-               style="display:inline-block;margin-top:6px;font-size:11px;font-weight:700;color:#1E3A9F;text-decoration:underline;">
+               style="display:inline-block;margin-top:8px;font-size:12px;font-weight:700;color:#1E3A9F;text-decoration:underline;">
               Abrir no Google Maps
             </a>
           </div>
@@ -97,11 +114,11 @@ export function LocalsMap({ locals }: { locals: PublicLocalPin[] }) {
   }, [pinned])
 
   return (
-    <div className="relative overflow-hidden rounded-[16px] border border-[#E1E4EF] bg-white">
-      <div ref={ref} className="z-0 h-[420px] w-full" />
+    <div className="relative overflow-hidden rounded-[12px] border border-[#E8EAF2] bg-white">
+      <div ref={ref} className="z-0 h-[440px] w-full" />
       {pinned.length === 0 && (
         <div className="pointer-events-none absolute inset-x-0 top-4 z-[400] flex justify-center px-4">
-          <div className="rounded-[10px] border border-[#E1E4EF] bg-white/95 px-4 py-2 text-xs font-semibold text-[#525D7A] shadow-xs">
+          <div className="rounded-[8px] border border-[#E8EAF2] bg-white/95 px-4 py-2 text-xs font-semibold text-[#525D7A]">
             Nenhuma sociedade local possui coordenadas cadastradas no mapa ainda.
           </div>
         </div>

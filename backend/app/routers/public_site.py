@@ -14,6 +14,8 @@ from app.models.user import User
 from app.models.federation import Federation
 from app.models.local_ump import LocalUmp
 from app.models.board import BoardMember
+from app.models.member import Member
+from app.models.calendar_event import CalendarEvent
 from app.services.storage import upload_file, delete_file, resize_image_max_size
 
 router = APIRouter()
@@ -44,6 +46,13 @@ ROLE_LABELS = {
 def _role_sort_key(b: BoardMember):
     rv = b.role.value if hasattr(b.role, "value") else str(b.role)
     return (ROLE_ORDER.index(rv) if rv in ROLE_ORDER else 99, (b.member_name or "").lower())
+
+
+def _dedupe_presbytery(value: Optional[str]) -> str:
+    raw = (value or "").strip()
+    if not raw:
+        return ""
+    return re.sub(r"(?i)\b(presbit[ée]rio)(?:\s+\1)+\b", r"\1", raw)
 
 
 def _slugify(name: str) -> str:
@@ -86,6 +95,11 @@ def _get_or_create_site_row(db: Session, fed: Federation) -> dict:
 
     if not row:
         default_slug = _unique_slug(db, _slugify(fed.name))
+        default_sub = (
+            _dedupe_presbytery(f"Presbitério {fed.presbytery_name}")
+            if fed.presbytery_name
+            else "União de Mocidade Presbiteriana"
+        )
         db.execute(
             text(
                 "INSERT INTO federation_site_settings "
@@ -97,7 +111,7 @@ def _get_or_create_site_row(db: Session, fed: Federation) -> dict:
                 "fid": str(fed.id),
                 "slug": default_slug,
                 "title": fed.name,
-                "sub": f"Presbitério {fed.presbytery_name}" if fed.presbytery_name else "União de Mocidade Presbiteriana",
+                "sub": default_sub,
             },
         )
         db.commit()
@@ -122,7 +136,7 @@ def _get_or_create_site_row(db: Session, fed: Federation) -> dict:
         "slug": row["slug"],
         "is_published": bool(row["is_published"]),
         "hero_title": row["hero_title"] or fed.name,
-        "hero_subtitle": row["hero_subtitle"] or "",
+        "hero_subtitle": _dedupe_presbytery(row["hero_subtitle"] or ""),
         "history_text": row["history_text"] or "",
         "instagram_url": row["instagram_url"] or "",
         "contact_email": row["contact_email"] or "",
@@ -329,6 +343,7 @@ def _build_public_site_payload(db: Session, fed: Federation, cfg: dict) -> dict:
 
     local_ids = [l.id for l in locals_]
     local_boards_map: dict = {}
+    total_members = 0
     if local_ids:
         all_local_boards = db.query(BoardMember).filter(
             BoardMember.organization_id.in_(local_ids),
@@ -337,6 +352,38 @@ def _build_public_site_payload(db: Session, fed: Federation, cfg: dict) -> dict:
         ).all()
         for b in all_local_boards:
             local_boards_map.setdefault(b.organization_id, []).append(b)
+        total_members = (
+            db.query(Member)
+            .filter(
+                Member.local_ump_id.in_(local_ids),
+                Member.is_active == True,
+            )
+            .count()
+        )
+
+    # Próximos encontros do calendário da federação (a partir de hoje)
+    today_start = datetime.datetime.combine(datetime.date.today(), datetime.time.min)
+    upcoming_rows = (
+        db.query(CalendarEvent)
+        .filter(
+            CalendarEvent.federation_id == fed.id,
+            CalendarEvent.start_date >= today_start,
+        )
+        .order_by(CalendarEvent.start_date.asc())
+        .limit(3)
+        .all()
+    )
+    upcoming_events_out = []
+    for ev in upcoming_rows:
+        ev_city = (ev.location or "").strip()
+        if not ev_city and ev.local_ump:
+            ev_city = (ev.local_ump.cidade or ev.local_ump.name or "").strip()
+        upcoming_events_out.append({
+            "id": str(ev.id),
+            "title": ev.title,
+            "start_date": ev.start_date.isoformat() if ev.start_date else "",
+            "city": ev_city or None,
+        })
 
     locals_out = []
     for l in locals_:
@@ -369,10 +416,12 @@ def _build_public_site_payload(db: Session, fed: Federation, cfg: dict) -> dict:
     return {
         "fiscal_year": year,
         "board_year": board_year,
+        "total_members": total_members,
+        "upcoming_events": upcoming_events_out,
         "federation": {
             "id": str(fed.id),
             "name": fed.name,
-            "presbytery_name": fed.presbytery_name,
+            "presbytery_name": _dedupe_presbytery(fed.presbytery_name) or None,
             "synodal_name": fed.synodal_name,
             "address": fed.address,
             "logo_url": fed.logo_url,
