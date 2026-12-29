@@ -10,6 +10,9 @@ import {
   X,
   CheckCircle2,
   Info,
+  Copy,
+  Check,
+  ExternalLink,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
@@ -88,7 +91,12 @@ export function SitePage() {
   const [caption, setCaption] = useState('')
   const [editingHistory, setEditingHistory] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [copiedUrl, setCopiedUrl] = useState(false)
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+
+  const publicSiteUrl = slug.trim()
+    ? `https://fpopb.netlify.app/${slug.trim()}`
+    : 'https://fpopb.netlify.app/'
 
   const { data: config, isLoading } = useQuery<SiteConfigData>({
     queryKey: ['site-config', user?.organization_id],
@@ -181,6 +189,52 @@ export function SitePage() {
           Personalize a história, fotos e contatos exibidos no site público institucional.
         </p>
       </div>
+
+      {/* Link Público da Federação em fpopb.netlify.app */}
+      {config && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] bg-[#101C4E] p-4 text-white">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#C9D2F2]">
+              Endereço Público desta Federação
+            </div>
+            <div className="mt-0.5 truncate font-mono text-sm font-bold text-[#F5C679]">
+              {publicSiteUrl}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(publicSiteUrl)
+                setCopiedUrl(true)
+                setTimeout(() => setCopiedUrl(false), 2000)
+              }}
+              className="inline-flex items-center gap-1.5 rounded-[10px] bg-white px-3.5 py-2 text-xs font-bold text-[#101C4E] hover:bg-[#F5F6FA]"
+            >
+              {copiedUrl ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[#0B6E4C]" />
+                  <span>Copiado</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  <span>Copiar Link</span>
+                </>
+              )}
+            </button>
+            <a
+              href={publicSiteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#E8A33D] px-3.5 py-2 text-xs font-bold text-[#101C4E]"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span>Abrir Site</span>
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* Info de sincronização automática */}
       <div className="flex items-start gap-3 rounded-[14px] border border-[#1E3A9F]/20 bg-[#1E3A9F]/5 px-4 py-3 text-xs text-[#101C4E]">

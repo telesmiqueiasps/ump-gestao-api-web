@@ -78,7 +78,8 @@ export default function App() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    const slug = params.get('slug') || import.meta.env.VITE_SITE_SLUG || ''
+    const pathSlug = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0] || ''
+    const slug = pathSlug || params.get('slug') || ''
     const url = slug
       ? `${API_BASE_URL}/api/site/public?slug=${encodeURIComponent(slug)}`
       : `${API_BASE_URL}/api/site/public`

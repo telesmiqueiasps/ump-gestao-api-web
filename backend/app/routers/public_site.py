@@ -47,8 +47,31 @@ def _role_sort_key(b: BoardMember):
 
 
 def _slugify(name: str) -> str:
-    s = re.sub(r"[^a-zA-Z0-9]+", "-", (name or "federacao").lower()).strip("-")
+    import unicodedata
+    normalized = unicodedata.normalize("NFKD", name or "federacao")
+    ascii_str = normalized.encode("ascii", "ignore").decode("ascii")
+    s = re.sub(r"[^a-zA-Z0-9]+", "-", ascii_str.lower()).strip("-")
     return s[:60] or "federacao"
+
+
+def _unique_slug(db: Session, base_slug: str, exclude_fed_id: Optional[str] = None) -> str:
+    candidate = base_slug
+    counter = 2
+    while True:
+        if exclude_fed_id:
+            row = db.execute(
+                text("SELECT 1 FROM federation_site_settings WHERE slug = :slug AND federation_id != :fid"),
+                {"slug": candidate, "fid": exclude_fed_id},
+            ).fetchone()
+        else:
+            row = db.execute(
+                text("SELECT 1 FROM federation_site_settings WHERE slug = :slug"),
+                {"slug": candidate},
+            ).fetchone()
+        if not row:
+            return candidate
+        candidate = f"{base_slug[:55]}-{counter}"
+        counter += 1
 
 
 def _get_or_create_site_row(db: Session, fed: Federation) -> dict:
@@ -62,7 +85,7 @@ def _get_or_create_site_row(db: Session, fed: Federation) -> dict:
     ).mappings().first()
 
     if not row:
-        default_slug = _slugify(fed.name)
+        default_slug = _unique_slug(db, _slugify(fed.name))
         db.execute(
             text(
                 "INSERT INTO federation_site_settings "

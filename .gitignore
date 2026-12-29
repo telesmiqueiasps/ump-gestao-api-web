@@ -58,3 +58,7 @@ logs/
 # ── Uploads temporários ───────────────────────────────
 uploads/
 tmp/
+
+# ── Node / Frontends ──────────────────────────────────
+node_modules/
+**/node_modules/
