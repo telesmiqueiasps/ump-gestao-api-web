@@ -1,0 +1,393 @@
+import datetime
+import json
+import re
+import uuid as _uuid
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
+from pydantic import BaseModel
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.core.dependencies import require_federation
+from app.models.user import User
+from app.models.federation import Federation
+from app.models.local_ump import LocalUmp
+from app.models.board import BoardMember
+from app.services.storage import upload_file, delete_file, resize_image_max_size
+
+router = APIRouter()
+
+ROLE_ORDER = [
+    "presidente",
+    "vice_presidente",
+    "secretario_executivo",
+    "1_secretario",
+    "2_secretario",
+    "tesoureiro",
+    "secretario_presbiterial",
+    "conselheiro",
+]
+
+ROLE_LABELS = {
+    "presidente": "Presidente",
+    "vice_presidente": "Vice-Presidente",
+    "secretario_executivo": "Secretário(a) Executivo(a)",
+    "1_secretario": "1º Secretário(a)",
+    "2_secretario": "2º Secretário(a)",
+    "tesoureiro": "Tesoureiro(a)",
+    "secretario_presbiterial": "Secretário(a) Presbiterial",
+    "conselheiro": "Conselheiro(a)",
+}
+
+
+def _role_sort_key(b: BoardMember):
+    rv = b.role.value if hasattr(b.role, "value") else str(b.role)
+    return (ROLE_ORDER.index(rv) if rv in ROLE_ORDER else 99, (b.member_name or "").lower())
+
+
+def _slugify(name: str) -> str:
+    s = re.sub(r"[^a-zA-Z0-9]+", "-", (name or "federacao").lower()).strip("-")
+    return s[:60] or "federacao"
+
+
+def _get_or_create_site_row(db: Session, fed: Federation) -> dict:
+    row = db.execute(
+        text(
+            "SELECT federation_id, slug, is_published, hero_title, hero_subtitle, history_text, "
+            "instagram_url, contact_email, contact_whatsapp, gallery_photos, updated_at "
+            "FROM federation_site_settings WHERE federation_id = :fid"
+        ),
+        {"fid": str(fed.id)},
+    ).mappings().first()
+
+    if not row:
+        default_slug = _slugify(fed.name)
+        db.execute(
+            text(
+                "INSERT INTO federation_site_settings "
+                "(federation_id, slug, is_published, hero_title, hero_subtitle, history_text, gallery_photos, updated_at) "
+                "VALUES (:fid, :slug, TRUE, :title, :sub, '', '[]'::jsonb, NOW()) "
+                "ON CONFLICT (federation_id) DO NOTHING"
+            ),
+            {
+                "fid": str(fed.id),
+                "slug": default_slug,
+                "title": fed.name,
+                "sub": f"Presbitério {fed.presbytery_name}" if fed.presbytery_name else "União de Mocidade Presbiteriana",
+            },
+        )
+        db.commit()
+        row = db.execute(
+            text(
+                "SELECT federation_id, slug, is_published, hero_title, hero_subtitle, history_text, "
+                "instagram_url, contact_email, contact_whatsapp, gallery_photos, updated_at "
+                "FROM federation_site_settings WHERE federation_id = :fid"
+            ),
+            {"fid": str(fed.id)},
+        ).mappings().first()
+
+    photos = row["gallery_photos"] if row and row["gallery_photos"] else []
+    if isinstance(photos, str):
+        try:
+            photos = json.loads(photos)
+        except Exception:
+            photos = []
+
+    return {
+        "federation_id": str(row["federation_id"]),
+        "slug": row["slug"],
+        "is_published": bool(row["is_published"]),
+        "hero_title": row["hero_title"] or fed.name,
+        "hero_subtitle": row["hero_subtitle"] or "",
+        "history_text": row["history_text"] or "",
+        "instagram_url": row["instagram_url"] or "",
+        "contact_email": row["contact_email"] or "",
+        "contact_whatsapp": row["contact_whatsapp"] or "",
+        "gallery_photos": photos,
+        "updated_at": row["updated_at"].isoformat() if row["updated_at"] else None,
+    }
+
+
+class SiteConfigUpdate(BaseModel):
+    slug: Optional[str] = None
+    is_published: Optional[bool] = None
+    hero_title: Optional[str] = None
+    hero_subtitle: Optional[str] = None
+    history_text: Optional[str] = None
+    instagram_url: Optional[str] = None
+    contact_email: Optional[str] = None
+    contact_whatsapp: Optional[str] = None
+
+
+# ── ROTAS AUTENTICADAS (GESTÃO PELA FEDERAÇÃO) ────────────────
+
+@router.get("/config")
+def get_site_config(
+    current_user: User = Depends(require_federation),
+    db: Session = Depends(get_db),
+):
+    fed = db.query(Federation).filter(Federation.id == current_user.organization_id).first()
+    if not fed:
+        raise HTTPException(status_code=404, detail="Federação não encontrada")
+    return _get_or_create_site_row(db, fed)
+
+
+@router.put("/config")
+def update_site_config(
+    payload: SiteConfigUpdate,
+    current_user: User = Depends(require_federation),
+    db: Session = Depends(get_db),
+):
+    fed = db.query(Federation).filter(Federation.id == current_user.organization_id).first()
+    if not fed:
+        raise HTTPException(status_code=404, detail="Federação não encontrada")
+
+    current = _get_or_create_site_row(db, fed)
+    next_slug = _slugify(payload.slug) if payload.slug is not None else current["slug"]
+
+    # Verifica conflito de slug com outra federação
+    conflict = db.execute(
+        text("SELECT federation_id FROM federation_site_settings WHERE slug = :slug AND federation_id != :fid"),
+        {"slug": next_slug, "fid": str(fed.id)},
+    ).fetchone()
+    if conflict:
+        raise HTTPException(status_code=400, detail="Este endereço (slug) já está em uso por outra federação.")
+
+    db.execute(
+        text(
+            "UPDATE federation_site_settings SET "
+            "slug = :slug, is_published = :pub, hero_title = :title, hero_subtitle = :sub, "
+            "history_text = :hist, instagram_url = :ig, contact_email = :email, "
+            "contact_whatsapp = :wpp, updated_at = NOW() "
+            "WHERE federation_id = :fid"
+        ),
+        {
+            "fid": str(fed.id),
+            "slug": next_slug,
+            "pub": current["is_published"] if payload.is_published is None else payload.is_published,
+            "title": current["hero_title"] if payload.hero_title is None else payload.hero_title,
+            "sub": current["hero_subtitle"] if payload.hero_subtitle is None else payload.hero_subtitle,
+            "hist": current["history_text"] if payload.history_text is None else payload.history_text,
+            "ig": current["instagram_url"] if payload.instagram_url is None else payload.instagram_url,
+            "email": current["contact_email"] if payload.contact_email is None else payload.contact_email,
+            "wpp": current["contact_whatsapp"] if payload.contact_whatsapp is None else payload.contact_whatsapp,
+        },
+    )
+    db.commit()
+    return _get_or_create_site_row(db, fed)
+
+
+@router.post("/gallery", status_code=status.HTTP_201_CREATED)
+async def upload_site_photo(
+    caption: Optional[str] = Form(None),
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_federation),
+    db: Session = Depends(get_db),
+):
+    fed = db.query(Federation).filter(Federation.id == current_user.organization_id).first()
+    if not fed:
+        raise HTTPException(status_code=404, detail="Federação não encontrada")
+
+    cfg = _get_or_create_site_row(db, fed)
+    photos = list(cfg["gallery_photos"])
+    if len(photos) >= 12:
+        raise HTTPException(status_code=400, detail="Limite máximo de 12 fotos na galeria atingido.")
+
+    allowed = ["image/png", "image/jpeg", "image/webp"]
+    if file.content_type not in allowed:
+        raise HTTPException(status_code=400, detail="Formato inválido. Use PNG, JPG ou WEBP.")
+
+    contents = await file.read()
+    if len(contents) > 12 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Arquivo muito grande. Máximo 12MB.")
+
+    resized = resize_image_max_size(contents, max_size=1400)
+    photo_id = _uuid.uuid4().hex[:12]
+    key = f"site/{fed.id}/gallery/{photo_id}.jpg"
+    url = upload_file(resized, key, "image/jpeg")
+
+    photos.append({
+        "id": photo_id,
+        "url": url,
+        "key": key,
+        "caption": (caption or "").strip(),
+    })
+
+    db.execute(
+        text(
+            "UPDATE federation_site_settings SET gallery_photos = CAST(:photos AS jsonb), updated_at = NOW() "
+            "WHERE federation_id = :fid"
+        ),
+        {"fid": str(fed.id), "photos": json.dumps(photos)},
+    )
+    db.commit()
+    return _get_or_create_site_row(db, fed)
+
+
+@router.delete("/gallery/{photo_id}")
+def delete_site_photo(
+    photo_id: str,
+    current_user: User = Depends(require_federation),
+    db: Session = Depends(get_db),
+):
+    fed = db.query(Federation).filter(Federation.id == current_user.organization_id).first()
+    if not fed:
+        raise HTTPException(status_code=404, detail="Federação não encontrada")
+
+    cfg = _get_or_create_site_row(db, fed)
+    photos = list(cfg["gallery_photos"])
+    target = next((p for p in photos if p.get("id") == photo_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Foto não encontrada")
+
+    if target.get("key"):
+        try:
+            delete_file(target["key"])
+        except Exception:
+            pass
+
+    next_photos = [p for p in photos if p.get("id") != photo_id]
+    db.execute(
+        text(
+            "UPDATE federation_site_settings SET gallery_photos = CAST(:photos AS jsonb), updated_at = NOW() "
+            "WHERE federation_id = :fid"
+        ),
+        {"fid": str(fed.id), "photos": json.dumps(next_photos)},
+    )
+    db.commit()
+    return _get_or_create_site_row(db, fed)
+
+
+# ── ROTA PÚBLICA (CONSUMIDA PELO SITE NA NETLIFY) ─────────────
+
+def _build_public_site_payload(db: Session, fed: Federation, cfg: dict) -> dict:
+    year = datetime.date.today().year
+
+    # Diretoria da Federação (ano atual; fallback para o ano mais recente se ainda não cadastrada)
+    fed_board = db.query(BoardMember).filter(
+        BoardMember.organization_id == fed.id,
+        BoardMember.fiscal_year == year,
+        BoardMember.is_active == True,
+    ).all()
+    board_year = year
+    if not fed_board:
+        latest = db.query(BoardMember.fiscal_year).filter(
+            BoardMember.organization_id == fed.id,
+            BoardMember.is_active == True,
+        ).order_by(BoardMember.fiscal_year.desc()).first()
+        if latest:
+            board_year = latest[0]
+            fed_board = db.query(BoardMember).filter(
+                BoardMember.organization_id == fed.id,
+                BoardMember.fiscal_year == board_year,
+                BoardMember.is_active == True,
+            ).all()
+
+    fed_board_out = [
+        {
+            "id": str(b.id),
+            "member_name": b.member_name,
+            "role": b.role.value if hasattr(b.role, "value") else str(b.role),
+            "role_label": ROLE_LABELS.get(b.role.value if hasattr(b.role, "value") else str(b.role), str(b.role)),
+            "avatar_url": b.avatar_url,
+        }
+        for b in sorted(fed_board, key=_role_sort_key)
+    ]
+
+    # UMPs Locais ativas
+    locals_ = db.query(LocalUmp).filter(
+        LocalUmp.federation_id == fed.id,
+        LocalUmp.id != fed.id,
+        LocalUmp.is_active == True,
+        ~LocalUmp.name.ilike("%eleiç%"),
+        ~LocalUmp.name.ilike("%eleic%"),
+    ).order_by(LocalUmp.name.asc()).all()
+
+    local_ids = [l.id for l in locals_]
+    local_boards_map: dict = {}
+    if local_ids:
+        all_local_boards = db.query(BoardMember).filter(
+            BoardMember.organization_id.in_(local_ids),
+            BoardMember.fiscal_year == year,
+            BoardMember.is_active == True,
+        ).all()
+        for b in all_local_boards:
+            local_boards_map.setdefault(b.organization_id, []).append(b)
+
+    locals_out = []
+    for l in locals_:
+        l_board = sorted(local_boards_map.get(l.id, []), key=_role_sort_key)
+        locals_out.append({
+            "id": str(l.id),
+            "name": l.name,
+            "church_name": l.church_name,
+            "pastor_name": l.pastor_name,
+            "organization_date": l.organization_date.isoformat() if l.organization_date else None,
+            "logo_url": l.logo_url,
+            "logradouro": l.logradouro,
+            "numero": l.numero,
+            "bairro": l.bairro,
+            "cidade": l.cidade,
+            "estado": l.estado,
+            "latitude": l.latitude,
+            "longitude": l.longitude,
+            "board": [
+                {
+                    "id": str(b.id),
+                    "member_name": b.member_name,
+                    "role": b.role.value if hasattr(b.role, "value") else str(b.role),
+                    "role_label": ROLE_LABELS.get(b.role.value if hasattr(b.role, "value") else str(b.role), str(b.role)),
+                }
+                for b in l_board
+            ],
+        })
+
+    return {
+        "fiscal_year": year,
+        "board_year": board_year,
+        "federation": {
+            "id": str(fed.id),
+            "name": fed.name,
+            "presbytery_name": fed.presbytery_name,
+            "synodal_name": fed.synodal_name,
+            "address": fed.address,
+            "logo_url": fed.logo_url,
+            "theme_color": getattr(fed, "theme_color", "#101C4E") or "#101C4E",
+            "society_type": getattr(fed, "society_type", "UMP") or "UMP",
+        },
+        "site": cfg,
+        "board": fed_board_out,
+        "local_umps": locals_out,
+    }
+
+
+@router.get("/public")
+def get_default_public_site(
+    slug: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """Retorna os dados públicos do site da federação (por slug ou federação principal)."""
+    fed = None
+    if slug:
+        row = db.execute(
+            text("SELECT federation_id FROM federation_site_settings WHERE slug = :slug"),
+            {"slug": slug.strip().lower()},
+        ).fetchone()
+        if row:
+            fed = db.query(Federation).filter(Federation.id == row[0]).first()
+    if not fed:
+        from app.core.config import get_settings
+        admin_fed_id = get_settings().admin_federation_id
+        if admin_fed_id:
+            fed = db.query(Federation).filter(Federation.id == admin_fed_id).first()
+    if not fed:
+        fed = db.query(Federation).filter(Federation.is_active == True).first()
+    if not fed:
+        raise HTTPException(status_code=404, detail="Federação não encontrada.")
+
+    cfg = _get_or_create_site_row(db, fed)
+    if not cfg["is_published"]:
+        raise HTTPException(status_code=404, detail="Este site está em modo rascunho no momento.")
+
+    return _build_public_site_payload(db, fed, cfg)

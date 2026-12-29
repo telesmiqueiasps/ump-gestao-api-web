@@ -24,6 +24,7 @@ import {
   CheckCircle2,
   Loader2,
   UserCog,
+  Globe,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
@@ -76,6 +77,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'calendar', label: 'Calendário', to: '/calendar', icon: Calendar, group: 'atividades' },
   { id: 'notices', label: 'Avisos', to: '/notices', icon: Bell, group: 'atividades' },
   { id: 'eleicoes', label: 'Eleições', to: '/eleicoes', icon: Vote, group: 'atividades' },
+  { id: 'site', label: 'Site', to: '/site', icon: Globe, group: 'atividades', fedOnly: true },
   // Minha conta
   { id: 'congressos', label: 'Congressos', to: '/congressos', icon: Landmark, group: 'conta' },
   { id: 'signature', label: 'Assinatura', to: '/signature', icon: PenTool, group: 'conta' },

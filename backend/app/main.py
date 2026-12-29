@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 from app.core.config import get_settings
-from app.routers import auth, federations, local_umps, users, finances, members, board, member_fees, notices, signatures, meetings, activity_reports, uph_statistics, admin, member_portal, push_notifications, elections, calendar, ump_statistics, congresses
+from app.routers import auth, federations, local_umps, users, finances, members, board, member_fees, notices, signatures, meetings, activity_reports, uph_statistics, admin, member_portal, push_notifications, elections, calendar, ump_statistics, congresses, public_site
 from app.db.session import engine, Base
 import app.models # Ensure all models are loaded
 
@@ -94,6 +94,21 @@ try:
                 PRIMARY KEY (organization_id, fiscal_year)
             );
         """))
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS federation_site_settings (
+                federation_id UUID PRIMARY KEY,
+                slug VARCHAR(100) UNIQUE NOT NULL,
+                is_published BOOLEAN DEFAULT TRUE,
+                hero_title VARCHAR(255),
+                hero_subtitle TEXT,
+                history_text TEXT,
+                instagram_url VARCHAR(300),
+                contact_email VARCHAR(200),
+                contact_whatsapp VARCHAR(50),
+                gallery_photos JSONB DEFAULT '[]'::jsonb,
+                updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+            );
+        """))
 
         # Índices de performance nas consultas mais frequentes
         perf_indexes = [
@@ -151,11 +166,13 @@ ALLOWED_ORIGINS = [
     "https://ump-socio.netlify.app",
     "http://localhost:3000",
     "http://localhost:5173",
+    "http://localhost:5174",
     "http://127.0.0.1:5500",
 ]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=r"https://.*\.netlify\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -196,6 +213,7 @@ app.include_router(elections.router,          prefix="/api/elections",     tags=
 app.include_router(calendar.router,           prefix="/api/calendar",      tags=["Calendário"])
 app.include_router(ump_statistics.router,     prefix="/api/ump-statistics", tags=["Estatística UMP"])
 app.include_router(congresses.router,         prefix="/api/congresses",    tags=["Congressos"])
+app.include_router(public_site.router,        prefix="/api/site",          tags=["Site Público"])
 
 
 

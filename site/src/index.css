@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+:root {
+  --navy-900: #101C4E;
+  --navy-700: #1B2A68;
+  --blue-600: #1E3A9F;
+  --gold-500: #E8A33D;
+  --gold-300: #F5C679;
+  --gold-800: #8A5200;
+  --ink: #111936;
+  --muted: #525D7A;
+  --bg: #F5F6FA;
+  --line: #E1E4EF;
+}
+
+@layer base {
+  body {
+    margin: 0;
+    font-family: 'Source Sans 3', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+  }
+
+  h1, h2 {
+    font-family: 'Source Serif 4', Georgia, serif;
+  }
+}

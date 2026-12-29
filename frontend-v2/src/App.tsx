@@ -19,6 +19,7 @@ import { ElectionsPage } from './pages/ElectionsPage'
 import { CongressesPage } from './pages/CongressesPage'
 import { AdminPage } from './pages/AdminPage'
 import { UsersPage } from './pages/UsersPage'
+import { SitePage } from './pages/SitePage'
 import { PublicVotePage } from './pages/public/PublicVotePage'
 import { PublicVoterCodesPage } from './pages/public/PublicVoterCodesPage'
 import { PublicSurveyPage } from './pages/public/PublicSurveyPage'
@@ -94,6 +95,7 @@ export function App() {
               <Route path="calendar" element={<CalendarPage />} />
               <Route path="notices" element={<NoticesPage />} />
               <Route path="eleicoes" element={<ElectionsPage />} />
+              <Route path="site" element={<SitePage />} />
               <Route path="congressos" element={<CongressesPage />} />
               <Route path="signature" element={<SignaturePage />} />
               <Route path="profile" element={<ProfilePage />} />

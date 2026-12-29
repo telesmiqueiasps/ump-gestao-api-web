@@ -131,7 +131,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return effectiveCustomPerms[page]
       }
 
-      if (page === 'users') {
+      if (page === 'users' || page === 'site') {
         if (!isFederation) return false
         return user.roles.some((r) =>
           ['presidente', 'vice_presidente', 'secretario_presbiterial'].includes(r),
