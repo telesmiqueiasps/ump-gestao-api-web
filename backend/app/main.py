@@ -106,9 +106,11 @@ try:
                 contact_email VARCHAR(200),
                 contact_whatsapp VARCHAR(50),
                 gallery_photos JSONB DEFAULT '[]'::jsonb,
+                display_board_year INTEGER,
                 updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
             );
         """))
+        conn.execute(text("ALTER TABLE federation_site_settings ADD COLUMN IF NOT EXISTS display_board_year INTEGER;"))
 
         # Índices de performance nas consultas mais frequentes
         perf_indexes = [

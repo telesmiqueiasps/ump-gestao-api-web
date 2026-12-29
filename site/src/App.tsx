@@ -10,6 +10,31 @@ const API_BASE_URL =
   import.meta.env.VITE_API_URL || 'https://umpgestaopopb-825585682536.us-west1.run.app'
 const SIGES_LOGIN_URL = 'https://umpgestao.netlify.app'
 
+const SOCIETY_MOTTOS: Record<string, { title: string; motto: string }> = {
+  UMP: {
+    title: 'UMP – União de Mocidade Presbiteriana',
+    motto: '“Alegres na esperança, fortes na fé, dedicados no amor, unidos no trabalho.”',
+  },
+  SAF: {
+    title: 'SAF – Sociedade Auxiliadora Feminina',
+    motto:
+      '“Sejamos verdadeiras auxiliadoras, irrepreensíveis na conduta, incansáveis na luta, firmes na fé e vitoriosas por Cristo Jesus.”',
+  },
+  UPH: {
+    title: 'UPH – União Presbiteriana de Homens',
+    motto: '“Confiança em Jesus, entusiasmo na ação, união fraternal.”',
+  },
+  UPA: {
+    title: 'UPA – União Presbiteriana de Adolescentes',
+    motto:
+      '“Ao Mestre sejamos fiéis, nas trevas sejamos luz, nas lutas sejamos fortes, servindo ao Senhor Jesus.”',
+  },
+  UCP: {
+    title: 'UCP – União de Crianças Presbiterianas',
+    motto: '“Batalhando por Cristo, lutando com amor, sou um soldado de nosso Senhor.”',
+  },
+}
+
 interface BoardMemberOut {
   id: string
   member_name: string
@@ -58,6 +83,17 @@ interface PublicSitePayload {
   }
   board: BoardMemberOut[]
   local_umps: LocalUmpOut[]
+}
+
+interface DirectorySiteItem {
+  id: string
+  name: string
+  society_type: string
+  presbytery_name?: string | null
+  logo_url?: string | null
+  slug: string
+  hero_title: string
+  hero_subtitle: string
 }
 
 function initials(name: string): string {
@@ -165,6 +201,7 @@ function formatLocalAddress(loc: LocalUmpOut): string {
 
 export default function App() {
   const [data, setData] = useState<PublicSitePayload | null>(null)
+  const [directory, setDirectory] = useState<DirectorySiteItem[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -179,13 +216,40 @@ export default function App() {
     const params = new URLSearchParams(window.location.search)
     const pathSlug = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0] || ''
     const slug = pathSlug || params.get('slug') || ''
-    const url = slug
-      ? `${API_BASE_URL}/api/site/public?slug=${encodeURIComponent(slug)}`
-      : `${API_BASE_URL}/api/site/public`
 
     ;(async () => {
       try {
-        const res = await fetch(url)
+        if (!slug) {
+          const dirRes = await fetch(`${API_BASE_URL}/api/site/public/directory`)
+          const dirJson = await dirRes.json().catch(() => ({}))
+          const sites = (dirJson.sites || []) as DirectorySiteItem[]
+
+          if (dirRes.ok && sites.length > 1) {
+            setDirectory(sites)
+            document.title = 'Federações — Presbitério Oeste da Paraíba'
+            return
+          }
+
+          if (dirRes.ok && sites.length === 1) {
+            const only = sites[0]
+            window.history.replaceState(null, '', `/${only.slug}`)
+            const res = await fetch(
+              `${API_BASE_URL}/api/site/public?slug=${encodeURIComponent(only.slug)}`,
+            )
+            const json = await res.json().catch(() => ({}))
+            if (!res.ok) throw new Error(json.detail || 'Site indisponível no momento.')
+            const parsed = json as PublicSitePayload
+            setData(parsed)
+            document.title = parsed.site.hero_title || parsed.federation.name
+            return
+          }
+
+          throw new Error('Nenhum site de federação publicado no momento.')
+        }
+
+        const res = await fetch(
+          `${API_BASE_URL}/api/site/public?slug=${encodeURIComponent(slug)}`,
+        )
         const json = await res.json().catch(() => ({}))
         if (!res.ok) throw new Error(json.detail || 'Site indisponível no momento.')
         const parsed = json as PublicSitePayload
@@ -236,6 +300,78 @@ export default function App() {
     )
   }
 
+  if (directory && directory.length > 0) {
+    return (
+      <div className="s">
+        <header className="top">
+          <div className="w">
+            <div className="brand">
+              <img src="/logo/simbolo.svg" alt="Presbitério Oeste da Paraíba" />
+              <span>Federações · POPB</span>
+            </div>
+            <div className="menu">
+              <a
+                href={SIGES_LOGIN_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn"
+              >
+                Entrar
+              </a>
+            </div>
+          </div>
+        </header>
+
+        <main>
+          <section className="sec">
+            <div className="w">
+              <div style={{ maxWidth: 680, marginBottom: 40 }}>
+                <h1 style={{ fontSize: 44, marginBottom: 14 }}>Federações do Presbitério</h1>
+                <p style={{ fontSize: 19, color: '#525D7A' }}>
+                  Escolha uma federação abaixo para acessar sua página institucional, diretoria,
+                  agenda e sociedades locais.
+                </p>
+              </div>
+
+              <div className="ump">
+                {directory.map((item) => (
+                  <div key={item.id} className="ump-row">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+                      <img
+                        src={item.logo_url || '/logo/simbolo.svg'}
+                        alt={item.name}
+                        className="av"
+                        style={{ width: 48, height: 48, background: '#fff', border: '1px solid #E8EAF2', objectFit: 'contain' }}
+                      />
+                      <div style={{ minWidth: 0 }}>
+                        <strong>{item.hero_title || item.name}</strong>
+                        <span>
+                          {[item.society_type, formatPresbytery(item.presbytery_name)]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </div>
+                    </div>
+                    <a href={`/${item.slug}`}>Acessar</a>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        </main>
+
+        <footer className="foot">
+          <div className="w">
+            <div className="foot-moto">
+              <h2>Presbitério Oeste da Paraíba · IPB</h2>
+              <p>Portal oficial das Federações de Sociedades Internas.</p>
+            </div>
+          </div>
+        </footer>
+      </div>
+    )
+  }
+
   if (error || !data) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F6F7FA] p-6">
@@ -249,8 +385,9 @@ export default function App() {
   }
 
   const { federation, site, board, local_umps, fiscal_year, board_year } = data
-  const societySingular = federation.society_type || 'UMP'
+  const societySingular = (federation.society_type || 'UMP').toUpperCase()
   const societyPlural = `${societySingular}s`
+  const societyMotto = SOCIETY_MOTTOS[societySingular] || SOCIETY_MOTTOS.UMP
 
   const heroPhotoUrl = site.hero_photo_url || site.gallery_photos[0]?.url || null
   const heroTitle = site.hero_title?.trim() || federation.name
@@ -579,9 +716,9 @@ export default function App() {
       {/* 9. Rodapé */}
       <footer className="foot">
         <div className="w">
-          <div>
-            <h2>Venha caminhar conosco</h2>
-            <p>Procure a {societySingular} mais perto de você.</p>
+          <div className="foot-moto">
+            <h2>{societyMotto.title}</h2>
+            <p>{societyMotto.motto}</p>
           </div>
 
           <div className="foot-meta">

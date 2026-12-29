@@ -506,8 +506,16 @@ body {
 
 .foot h2 {
   color: #ffffff;
-  font-size: 28px;
+  font-size: 24px;
   margin-bottom: 10px;
+}
+
+.foot-moto {
+  max-width: 580px;
+}
+
+.foot-moto p {
+  font-style: italic;
 }
 
 .foot-meta {

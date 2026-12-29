@@ -36,6 +36,8 @@ interface SiteConfigData {
   contact_email: string
   contact_whatsapp: string
   gallery_photos: GalleryPhoto[]
+  display_board_year?: number | null
+  available_board_years?: number[]
 }
 
 async function compressPhoto(file: File): Promise<File> {
@@ -88,6 +90,7 @@ export function SitePage() {
   const [instagramUrl, setInstagramUrl] = useState('')
   const [contactEmail, setContactEmail] = useState('')
   const [contactWhatsapp, setContactWhatsapp] = useState('')
+  const [displayBoardYear, setDisplayBoardYear] = useState<string>('')
   const [caption, setCaption] = useState('')
   const [editingHistory, setEditingHistory] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -114,6 +117,7 @@ export function SitePage() {
     setInstagramUrl(config.instagram_url || '')
     setContactEmail(config.contact_email || '')
     setContactWhatsapp(config.contact_whatsapp || '')
+    setDisplayBoardYear(config.display_board_year ? String(config.display_board_year) : '')
   }, [config])
 
   const saveMutation = useMutation({
@@ -127,6 +131,7 @@ export function SitePage() {
         instagram_url: instagramUrl.trim(),
         contact_email: contactEmail.trim(),
         contact_whatsapp: contactWhatsapp.trim(),
+        display_board_year: displayBoardYear ? Number(displayBoardYear) : null,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['site-config', user?.organization_id] })
@@ -372,6 +377,29 @@ export function SitePage() {
                   placeholder="(83) 99999-9999"
                   className="w-full rounded-[10px] border border-[#7D88A8] px-3 py-2 text-sm text-[#111936]"
                 />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#525D7A]">
+                  Ano da Diretoria Exibida no Site
+                </label>
+                <select
+                  value={displayBoardYear}
+                  onChange={(e) => setDisplayBoardYear(e.target.value)}
+                  className="w-full rounded-[10px] border border-[#7D88A8] bg-white px-3 py-2 text-sm text-[#111936]"
+                >
+                  <option value="">Automático (ano atual do calendário)</option>
+                  {(config?.available_board_years || [new Date().getFullYear() + 1, new Date().getFullYear()]).map(
+                    (yr) => (
+                      <option key={yr} value={String(yr)}>
+                        Fixar em {yr}
+                      </option>
+                    ),
+                  )}
+                </select>
+                <p className="mt-1 text-[11px] text-[#525D7A]">
+                  No modo automático, o site muda de diretoria automaticamente na virada do ano.
+                </p>
               </div>
             </div>
 

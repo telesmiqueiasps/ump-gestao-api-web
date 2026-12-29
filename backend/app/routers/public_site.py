@@ -87,7 +87,7 @@ def _get_or_create_site_row(db: Session, fed: Federation) -> dict:
     row = db.execute(
         text(
             "SELECT federation_id, slug, is_published, hero_title, hero_subtitle, history_text, "
-            "instagram_url, contact_email, contact_whatsapp, gallery_photos, updated_at "
+            "instagram_url, contact_email, contact_whatsapp, gallery_photos, display_board_year, updated_at "
             "FROM federation_site_settings WHERE federation_id = :fid"
         ),
         {"fid": str(fed.id)},
@@ -103,8 +103,8 @@ def _get_or_create_site_row(db: Session, fed: Federation) -> dict:
         db.execute(
             text(
                 "INSERT INTO federation_site_settings "
-                "(federation_id, slug, is_published, hero_title, hero_subtitle, history_text, gallery_photos, updated_at) "
-                "VALUES (:fid, :slug, TRUE, :title, :sub, '', '[]'::jsonb, NOW()) "
+                "(federation_id, slug, is_published, hero_title, hero_subtitle, history_text, gallery_photos, display_board_year, updated_at) "
+                "VALUES (:fid, :slug, TRUE, :title, :sub, '', '[]'::jsonb, NULL, NOW()) "
                 "ON CONFLICT (federation_id) DO NOTHING"
             ),
             {
@@ -118,7 +118,7 @@ def _get_or_create_site_row(db: Session, fed: Federation) -> dict:
         row = db.execute(
             text(
                 "SELECT federation_id, slug, is_published, hero_title, hero_subtitle, history_text, "
-                "instagram_url, contact_email, contact_whatsapp, gallery_photos, updated_at "
+                "instagram_url, contact_email, contact_whatsapp, gallery_photos, display_board_year, updated_at "
                 "FROM federation_site_settings WHERE federation_id = :fid"
             ),
             {"fid": str(fed.id)},
@@ -142,8 +142,24 @@ def _get_or_create_site_row(db: Session, fed: Federation) -> dict:
         "contact_email": row["contact_email"] or "",
         "contact_whatsapp": row["contact_whatsapp"] or "",
         "gallery_photos": photos,
+        "display_board_year": row["display_board_year"],
         "updated_at": row["updated_at"].isoformat() if row["updated_at"] else None,
     }
+
+
+def _available_board_years(db: Session, fed: Federation) -> list[int]:
+    current_year = datetime.date.today().year
+    years = {current_year, current_year + 1}
+    rows = (
+        db.query(BoardMember.fiscal_year)
+        .filter(BoardMember.organization_id == fed.id, BoardMember.is_active == True)
+        .distinct()
+        .all()
+    )
+    for r in rows:
+        if r[0]:
+            years.add(int(r[0]))
+    return sorted(years, reverse=True)
 
 
 class SiteConfigUpdate(BaseModel):
@@ -155,6 +171,7 @@ class SiteConfigUpdate(BaseModel):
     instagram_url: Optional[str] = None
     contact_email: Optional[str] = None
     contact_whatsapp: Optional[str] = None
+    display_board_year: Optional[int] = None
 
 
 # ── ROTAS AUTENTICADAS (GESTÃO PELA FEDERAÇÃO) ────────────────
@@ -167,7 +184,9 @@ def get_site_config(
     fed = db.query(Federation).filter(Federation.id == current_user.organization_id).first()
     if not fed:
         raise HTTPException(status_code=404, detail="Federação não encontrada")
-    return _get_or_create_site_row(db, fed)
+    cfg = _get_or_create_site_row(db, fed)
+    cfg["available_board_years"] = _available_board_years(db, fed)
+    return cfg
 
 
 @router.put("/config")
@@ -191,12 +210,17 @@ def update_site_config(
     if conflict:
         raise HTTPException(status_code=400, detail="Este endereço (slug) já está em uso por outra federação.")
 
+    if "display_board_year" in payload.model_fields_set:
+        next_board_year = payload.display_board_year
+    else:
+        next_board_year = current["display_board_year"]
+
     db.execute(
         text(
             "UPDATE federation_site_settings SET "
             "slug = :slug, is_published = :pub, hero_title = :title, hero_subtitle = :sub, "
             "history_text = :hist, instagram_url = :ig, contact_email = :email, "
-            "contact_whatsapp = :wpp, updated_at = NOW() "
+            "contact_whatsapp = :wpp, display_board_year = :dby, updated_at = NOW() "
             "WHERE federation_id = :fid"
         ),
         {
@@ -209,10 +233,13 @@ def update_site_config(
             "ig": current["instagram_url"] if payload.instagram_url is None else payload.instagram_url,
             "email": current["contact_email"] if payload.contact_email is None else payload.contact_email,
             "wpp": current["contact_whatsapp"] if payload.contact_whatsapp is None else payload.contact_whatsapp,
+            "dby": next_board_year,
         },
     )
     db.commit()
-    return _get_or_create_site_row(db, fed)
+    cfg = _get_or_create_site_row(db, fed)
+    cfg["available_board_years"] = _available_board_years(db, fed)
+    return cfg
 
 
 @router.post("/gallery", status_code=status.HTTP_201_CREATED)
@@ -299,16 +326,17 @@ def delete_site_photo(
 # ── ROTA PÚBLICA (CONSUMIDA PELO SITE NA NETLIFY) ─────────────
 
 def _build_public_site_payload(db: Session, fed: Federation, cfg: dict) -> dict:
-    year = datetime.date.today().year
+    configured_year = cfg.get("display_board_year")
+    year = int(configured_year) if configured_year else datetime.date.today().year
 
-    # Diretoria da Federação (ano atual; fallback para o ano mais recente se ainda não cadastrada)
+    # Diretoria da Federação (ano configurado ou ano atual; fallback só no modo automático)
     fed_board = db.query(BoardMember).filter(
         BoardMember.organization_id == fed.id,
         BoardMember.fiscal_year == year,
         BoardMember.is_active == True,
     ).all()
     board_year = year
-    if not fed_board:
+    if not fed_board and not configured_year:
         latest = db.query(BoardMember.fiscal_year).filter(
             BoardMember.organization_id == fed.id,
             BoardMember.is_active == True,
@@ -434,27 +462,93 @@ def _build_public_site_payload(db: Session, fed: Federation, cfg: dict) -> dict:
     }
 
 
+def _get_admin_fed_id() -> Optional[str]:
+    from app.core.config import get_settings
+    admin_id = get_settings().admin_federation_id
+    return str(admin_id).strip() if admin_id else None
+
+
+@router.get("/public/directory")
+def list_public_sites_directory(db: Session = Depends(get_db)):
+    """Lista todas as federações com site público ativo (nunca expõe a federação admin)."""
+    admin_fed_id = _get_admin_fed_id()
+    rows = db.execute(
+        text(
+            "SELECT s.federation_id, s.slug, s.hero_title, s.hero_subtitle "
+            "FROM federation_site_settings s "
+            "WHERE s.is_published = TRUE "
+            "ORDER BY s.slug ASC"
+        )
+    ).mappings().all()
+
+    settings_by_fed = {str(r["federation_id"]): r for r in rows}
+    if not settings_by_fed:
+        return {"sites": []}
+
+    feds = (
+        db.query(Federation)
+        .filter(Federation.is_active == True)
+        .order_by(Federation.name.asc())
+        .all()
+    )
+
+    sites_out = []
+    for fed in feds:
+        fid = str(fed.id)
+        if admin_fed_id and fid == admin_fed_id:
+            continue
+        cfg = settings_by_fed.get(fid)
+        if not cfg:
+            continue
+        sites_out.append({
+            "id": fid,
+            "name": fed.name,
+            "society_type": getattr(fed, "society_type", "UMP") or "UMP",
+            "presbytery_name": _dedupe_presbytery(fed.presbytery_name) or None,
+            "logo_url": fed.logo_url,
+            "slug": cfg["slug"],
+            "hero_title": cfg["hero_title"] or fed.name,
+            "hero_subtitle": _dedupe_presbytery(cfg["hero_subtitle"] or ""),
+        })
+
+    return {"sites": sites_out}
+
+
 @router.get("/public")
 def get_default_public_site(
     slug: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
-    """Retorna os dados públicos do site da federação (por slug ou federação principal)."""
+    """Retorna os dados públicos do site da federação (por slug ou primeira federação publicada não-admin)."""
+    admin_fed_id = _get_admin_fed_id()
     fed = None
+
     if slug:
         row = db.execute(
             text("SELECT federation_id FROM federation_site_settings WHERE slug = :slug"),
             {"slug": slug.strip().lower()},
         ).fetchone()
         if row:
-            fed = db.query(Federation).filter(Federation.id == row[0]).first()
-    if not fed:
-        from app.core.config import get_settings
-        admin_fed_id = get_settings().admin_federation_id
-        if admin_fed_id:
-            fed = db.query(Federation).filter(Federation.id == admin_fed_id).first()
-    if not fed:
-        fed = db.query(Federation).filter(Federation.is_active == True).first()
+            candidate_id = str(row[0])
+            if admin_fed_id and candidate_id == admin_fed_id:
+                raise HTTPException(status_code=404, detail="Site não encontrado.")
+            fed = db.query(Federation).filter(Federation.id == row[0], Federation.is_active == True).first()
+    else:
+        rows = db.execute(
+            text(
+                "SELECT federation_id FROM federation_site_settings "
+                "WHERE is_published = TRUE ORDER BY updated_at DESC"
+            )
+        ).fetchall()
+        for r in rows:
+            candidate_id = str(r[0])
+            if admin_fed_id and candidate_id == admin_fed_id:
+                continue
+            cand = db.query(Federation).filter(Federation.id == r[0], Federation.is_active == True).first()
+            if cand:
+                fed = cand
+                break
+
     if not fed:
         raise HTTPException(status_code=404, detail="Federação não encontrada.")
 
