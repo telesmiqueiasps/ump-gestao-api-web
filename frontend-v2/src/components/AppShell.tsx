@@ -25,6 +25,7 @@ import {
   Loader2,
   UserCog,
   Globe,
+  Smartphone,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
@@ -90,12 +91,39 @@ const GROUP_LABELS: Record<NavItem['group'], string> = {
   conta: 'Minha conta',
 }
 
+const PWA_V2_NOTICE_KEY = 'siges_pwa_v2_icon_notice_dismissed'
+
+function isStandalonePwa(): boolean {
+  if (typeof window === 'undefined') return false
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+  )
+}
+
 export function AppShell() {
   const { user, org, isFederation, isAdmin, canAccessPage, completeLogin, logout } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [orgMenuOpen, setOrgMenuOpen] = useState(false)
+  const [showPwaUpdateNotice, setShowPwaUpdateNotice] = useState(() => {
+    if (!isStandalonePwa()) return false
+    try {
+      return localStorage.getItem(PWA_V2_NOTICE_KEY) !== '1'
+    } catch {
+      return false
+    }
+  })
   const orgMenuRef = useRef<HTMLDivElement | null>(null)
   const navigate = useNavigate()
+
+  const dismissPwaNotice = () => {
+    setShowPwaUpdateNotice(false)
+    try {
+      localStorage.setItem(PWA_V2_NOTICE_KEY, '1')
+    } catch {
+      // ignora indisponibilidade de storage
+    }
+  }
 
   const { data: myOrgs = [] } = useQuery<MyOrgItem[]>({
     queryKey: ['my-organizations', user?.id],
@@ -357,6 +385,27 @@ export function AppShell() {
         {/* Área de Rolagem Independente */}
         <div className="scroll-touch flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
           <main className="mx-auto w-full max-w-6xl min-w-0 p-4 pb-8 lg:p-6">
+            {showPwaUpdateNotice && (
+              <div className="mb-4 flex items-start justify-between gap-3 rounded-[14px] border border-[#E8A33D]/50 bg-[#101C4E] px-4 py-3 text-white">
+                <div className="flex items-start gap-2.5">
+                  <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-[#E8A33D]" />
+                  <div className="text-xs leading-relaxed text-[#E9ECF6]">
+                    <strong className="font-bold text-white">Nova versão do SIGES instalada!</strong>{' '}
+                    Para atualizar o ícone e a tela inicial do aplicativo no celular (especialmente
+                    no iPhone), remova o atalho antigo da tela inicial e adicione novamente pelo
+                    navegador.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={dismissPwaNotice}
+                  aria-label="Dispensar aviso"
+                  className="shrink-0 rounded-lg p-1 text-[#C9D2F2] hover:bg-white/10 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
             <Outlet />
           </main>
         </div>
